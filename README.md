@@ -84,7 +84,7 @@ src/app          pages, server actions, API routes
 src/lib          the engine: inbound, outbound, clock, routing, ai, tools, bookings, broadcasts, queue
 src/worker       background worker, migrations, demo data, demo shop
 migrations       SQL, applied in order on start
-tests            unit, engine, every server action, and random-step tests
+tests            unit, engine, every server action and API address, and random-step tests
 ```
 
 To work on it you need Node 22.12 or later. `npm test` runs every check against a throwaway Postgres and a fake Meta server. [CLAUDE.md](CLAUDE.md) is the project guide: structure, rules and conventions. The [product plan](docs/PRD.md) and [roadmap](docs/ROADMAP.md) explain why it works the way it does.
@@ -94,6 +94,8 @@ To work on it you need Node 22.12 or later. `npm test` runs every check against 
 - It has been tested against stand-ins for Meta, the AI providers and Shopify, not yet with real accounts. Try each connection with a test number first.
 - WhatsApp allows free-form replies for 24 hours after the customer's last message. After that, only an approved template.
 - The software costs nothing to download, but running it does: hosting, Meta's charges for template messages, and AI usage.
+
+Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately, and how to run the app safely.
 
 ## Licence and credit
 
