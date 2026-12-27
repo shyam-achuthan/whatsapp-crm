@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { record } from "@/lib/access";
 import { act, guard, str, uuid, type Result } from "@/lib/action";
-import { cameFrom, currentDesk, endSession, setDesk, startSession } from "@/lib/auth";
+import { cameFrom, currentDesk, endSession, knownHere, setDesk, startSession } from "@/lib/auth";
 import { sha256, token } from "@/lib/crypto";
 import { sql } from "@/lib/db";
 import { authenticate } from "@/lib/reset";
@@ -30,7 +30,7 @@ export async function dropDesk(id: string) {
 export async function setPin(_: Result, f: FormData) {
   return act("agent", async (c) => {
     // Someone who finds the screen unlocked must not be able to choose a new PIN.
-    await authenticate(c.user.email, String(f.get("password") ?? ""), await cameFrom());
+    await authenticate(c.user.email, String(f.get("password") ?? ""), await cameFrom(), await knownHere(c.user.email));
     await savePin(c.ws.id, c.user.id, str(f, "pin"));
     return { ok: "PIN saved" };
   });

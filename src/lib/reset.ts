@@ -6,20 +6,22 @@ import { UserError } from "./outbound";
 const TRIES = 10, PER_ADDRESS = 50, PER_ACCOUNT = 100;
 let decoy: Promise<string> | undefined;
 /** Counts the try before checking the password, so many tries at once can't get around the limit. Takes the same time whether or not the account exists. */
-export async function authenticate(email: string, password: string, from = "") {
+export async function authenticate(email: string, password: string, from = "", known = false) {
   // Counted per account and address together, so a stranger guessing can't keep the real person out. The wider limits stop many addresses, or many accounts.
-  const mine = `${email}|${from}`;
+  // A browser they signed in on before has tries of its own, so filling the wider limits doesn't stop them either.
+  const mine = known ? `${email}|known` : `${email}|${from}`;
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${email}, 7))`;
     const [t] = await tx`select count(*) filter (where key = ${mine})::int as mine, count(*) filter (where key = ${`ip:${from}`})::int as address, count(*) filter (where key = ${`all:${email}`})::int as account from login_attempts where key in (${mine}, ${`ip:${from}`}, ${`all:${email}`}) and at > now() - interval '15 minutes'`;
-    if (t.mine >= TRIES || (from && t.address >= PER_ADDRESS) || t.account >= PER_ACCOUNT) throw new UserError("Too many attempts. Wait 15 minutes, or ask your admin for a password link.");
-    await tx`insert into login_attempts (key) values (${mine}), (${`all:${email}`}) ${from ? tx`, (${`ip:${from}`})` : tx``}`;
+    if (t.mine >= TRIES || (!known && ((from && t.address >= PER_ADDRESS) || t.account >= PER_ACCOUNT))) throw new UserError("Too many attempts. Wait 15 minutes, or ask your admin for a password link.");
+    await tx`insert into login_attempts (key) select unnest(${known ? [mine] : [mine, `all:${email}`, ...(from ? [`ip:${from}`] : [])]}::text[])`;
   });
   const [u] = await sql`select id, password_hash from users where email = ${email}`;
   const ok = await verifyPassword(password, u?.password_hash ?? (await (decoy ??= hashPassword("decoy"))));
   if (!u || !ok) throw new UserError("Email or password is incorrect.");
   // Only this address is cleared. A right password must not wipe the count of someone else's guesses.
   await sql`delete from login_attempts where key = ${mine}`;
+  if (known) return u.id as string;
   if (from) await sql`delete from login_attempts where ctid = (select ctid from login_attempts where key = ${`ip:${from}`} order by at desc limit 1)`;
   await sql`delete from login_attempts where ctid = (select ctid from login_attempts where key = ${`all:${email}`} order by at desc limit 1)`;
   return u.id as string;

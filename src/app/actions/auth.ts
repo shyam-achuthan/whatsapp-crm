@@ -2,17 +2,17 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { guard, str, uuid, type Result } from "@/lib/action";
-import { askCode, cameFrom, dropHalf, endSession, halfway, getUser, sessionHash, startSession, switchWorkspace, workspacesFor } from "@/lib/auth";
+import { askCode, cameFrom, dropHalf, endSession, halfway, getUser, knownHere, sessionHash, startSession, switchWorkspace, workspacesFor } from "@/lib/auth";
 import { hashPassword, sha256 } from "@/lib/crypto";
 import { sql } from "@/lib/db";
 import { beginCodes, checkCode, clearCodes, confirmCodes, renewSpare } from "@/lib/codes";
 import QRCode from "qrcode";
 import { UserError } from "@/lib/outbound";
-import { authenticate, useReset as redeem } from "@/lib/reset";
+import { authenticate, readReset, useReset as redeem } from "@/lib/reset";
 
 export async function login(_: Result, f: FormData) {
   return guard(async () => {
-    const id = await authenticate(str(f, "email").toLowerCase(), String(f.get("password") ?? ""), await cameFrom());
+    const email = str(f, "email").toLowerCase(), id = await authenticate(email, String(f.get("password") ?? ""), await cameFrom(), await knownHere(email));
     const ws = str(f, "workspace");
     await sql`update memberships set pin_fails = 0 where user_id = ${id}`; // A password proves who it is, so a locked PIN opens again.
     await enter(id, /^[0-9a-f-]{36}$/.test(ws) ? ws : null, "/dashboard");
@@ -43,7 +43,7 @@ async function self(f: FormData) {
   const u = await getUser();
   if (!u) redirect("/login");
   if (u.pin) throw new UserError("Sign in with your password on your own device to do this.");
-  await authenticate(u.email, String(f.get("password") ?? ""), await cameFrom());
+  await authenticate(u.email, String(f.get("password") ?? ""), await cameFrom(), await knownHere(u.email));
   return u;
 }
 export async function startCodes(_: Result, f: FormData) {
@@ -95,7 +95,7 @@ export async function acceptInvite(_: Result, f: FormData) {
     const pw = String(f.get("password") ?? "");
     const pwHash = userId ? null : await hashPassword(Password.parse(pw));
     const name = userId ? "" : z.string().min(1, "Enter your name.").max(100).parse(str(f, "name"));
-    if (userId) await authenticate(inv.email, pw, await cameFrom());
+    if (userId) await authenticate(inv.email, pw, await cameFrom(), await knownHere(inv.email));
     await sql.begin(async (tx) => {
       const [used] = await tx`update invites set accepted_at = now() where id = ${inv.id} and accepted_at is null returning id`;
       if (!used) throw new UserError("This invite was already used.");
@@ -110,7 +110,10 @@ export async function acceptInvite(_: Result, f: FormData) {
 }
 export async function choosePassword(_: Result, f: FormData) {
   return guard(async () => {
-    const r = await redeem(str(f, "token"), await hashPassword(Password.parse(String(f.get("password") ?? ""))));
+    const link = str(f, "token"), pw = Password.parse(String(f.get("password") ?? ""));
+    // Looked up first, because hashing is slow on purpose and a made-up link must not cost anything.
+    if (!(await readReset(link))) throw new UserError("This link has expired or was already used. Ask for a new one.");
+    const r = await redeem(link, await hashPassword(pw));
     await enter(r.user_id, r.workspace_id, r.agency ? "/company" : "/dashboard");
   });
 }
@@ -119,7 +122,7 @@ export async function changePassword(_: Result, f: FormData) {
     const u = await getUser();
     if (!u) redirect("/login");
     if (u.pin) throw new UserError("Sign in with your password on your own device to do this.");
-    await authenticate(u.email, String(f.get("current") ?? ""), await cameFrom());
+    await authenticate(u.email, String(f.get("current") ?? ""), await cameFrom(), await knownHere(u.email));
     await sql`update users set password_hash = ${await hashPassword(Password.parse(String(f.get("next") ?? "")))} where id = ${u.id}`;
     await sql`delete from sessions where user_id = ${u.id}`;
     await startSession(u.id, u.workspace_id);

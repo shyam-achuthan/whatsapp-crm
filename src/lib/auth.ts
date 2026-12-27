@@ -3,13 +3,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { sql } from "./db";
-import { decrypt, encrypt, sha256, token } from "./crypto";
+import { decrypt, encrypt, hmac, safeEqual, sha256, token } from "./crypto";
 import { deskByToken, whoIs, type Desk } from "./desks";
-import { deviceName } from "./util";
+import { deviceName, network } from "./util";
 import type { Module } from "./modules";
 import type { Role, Workspace } from "./types";
 
-const COOKIE = "crm_session", DESK = "crm_desk", HALF = "crm_step";
+const COOKIE = "crm_session", DESK = "crm_desk", HALF = "crm_step", KNOWN = "crm_known";
 const DAYS = 30;
 export interface User { id: string; name: string; email: string; is_agency_admin: boolean; /** Uses sign-in codes. */ codes?: boolean; pin?: boolean; /** The one workspace a PIN session may open. */ only?: string | null; desk?: string | null; lock_mins?: number | null }
 /** leads: groups this person leads. */
@@ -26,6 +26,7 @@ export async function startSession(userId: string, workspaceId: string | null, p
   await sql`insert into sessions (token_hash, user_id, workspace_id, desk_id, pin, device, expires_at) values (${sha256(t)}, ${userId}, ${workspaceId}, ${desk?.id ?? null}, ${pin}, ${desk?.name ?? deviceName((await headers()).get("user-agent") ?? "")}, now() + ${desk ? desk.lock_mins + 1 : DAYS * 1440} * interval '1 minute')`;
   const https = (await headers()).get("x-forwarded-proto") === "https";
   (await cookies()).set(COOKIE, t, { httpOnly: true, sameSite: "lax", secure: https, path: "/", maxAge: DAYS * 86400 });
+  if (!pin) await remember((await sql`select email from users where id = ${userId}`)[0].email, https);
   freshLayout();
 }
 /** The password was right, but the code is still missing. Lives in a sealed cookie for ten minutes and stops working when the password changes. */
@@ -61,7 +62,14 @@ export async function endSession() {
   freshLayout();
 }
 /** Where the request comes from, as the nearest proxy saw it. The entries before the last can be made up by the sender. */
-export const cameFrom = async () => ((await headers()).get("x-forwarded-for") ?? "").split(",").at(-1)!.trim().slice(0, 60);
+export const cameFrom = async () => network(((await headers()).get("x-forwarded-for") ?? "").split(",").at(-1)!.trim());
+/** Marks a browser where someone signed in with their password. Strangers guessing can't use up the tries of a browser that is known. */
+const knownMark = (email: string) => hmac(process.env.APP_KEY ?? "", `known:${email}`).slice(0, 32);
+export const knownHere = async (email: string) => ((await cookies()).get(KNOWN)?.value ?? "").split(".").some((m) => safeEqual(m, knownMark(email)));
+async function remember(email: string, secure: boolean) {
+  const jar = await cookies(), mark = knownMark(email), rest = (jar.get(KNOWN)?.value ?? "").split(".").filter((m) => /^[0-9a-f]{32}$/.test(m) && m !== mark);
+  jar.set(KNOWN, [mark, ...rest].slice(0, 8).join("."), { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 400 * 86400 });
+}
 export async function switchWorkspace(workspaceId: string) {
   const t = (await cookies()).get(COOKIE)?.value ?? "";
   await sql`update sessions set workspace_id = ${workspaceId} where token_hash = ${sha256(t)}`;

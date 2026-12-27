@@ -135,3 +135,11 @@ export function around(body: string, n: number): string {
   const [before, after = ""] = body.replace(/\s+/g, " ").split(`{{${n}}}`), tidy = (t: string) => t.replace(/\{\{\d+\}\}/g, "…");
   return `${tidy(before).split(" ").slice(-4).join(" ")}…${tidy(after).split(" ").slice(0, 4).join(" ")}`.trim();
 }
+/** The address tries are counted by. An IPv6 customer has billions, so those count by the network they come from. */
+export function network(ip: string): string {
+  const v4 = /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip)?.[1];
+  if (v4 || !ip.includes(":")) return (v4 ?? ip).slice(0, 60);
+  const [head, tail] = ip.toLowerCase().split("%")[0].split("::"), left = head ? head.split(":") : [], right = tail ? tail.split(":") : [];
+  const all = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`.slice(0, 60);
+}
