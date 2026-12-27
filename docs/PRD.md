@@ -13,8 +13,8 @@ estate agents and shops.
 
 | Persona | Job to be done | Role in the system |
 |---|---|---|
-| **Agency owner** (the buyer) | Launch a branded CRM for a new brand in minutes; keep clients isolated | Company admin |
-| **Client owner** (clinic, broker, store) | Never lose an enquiry; see pipeline and results | Workspace owner / admin |
+| **Company owner** (the buyer) | Launch a branded CRM for a new brand in minutes; keep brands apart | Company admin |
+| **Brand owner** (clinic, broker, store) | Never lose an enquiry; see pipeline and results | Workspace owner / admin |
 | **Agent** | Answer fast; take over when the AI should not answer | Agent |
 | **End customer** | Get a quick answer, in their own language; reach a human on request; opt out | WhatsApp user |
 
@@ -32,7 +32,7 @@ estate agents and shops.
 | R8 | Chatbot automation | No-code rules: trigger → actions, including no-reply follow-ups |
 | R9 | Bulk broadcasting, 1 message → many ✓ | Template broadcasts to tagged, opted-in contacts, with live delivery counts |
 | R10 | Rebrand screen: brand name, logo, colour swatches, live preview | Same screen; also custom domain per brand and a branded login page |
-| R11 | Sell to clients: Clinic, Real estate, Store | Multi-tenant workspaces, one-click vertical starter kits |
+| R11 | Sell to brands: Clinic, Real estate, Store | Multi-tenant workspaces, one-click vertical starter kits |
 | R12 | Your data, 24×7, self-hosted | Docker Compose, Postgres, automatic HTTPS option, backup command |
 | R13 | Project idea: n8n lead follow-up | REST API, signed outgoing webhooks |
 | R14 | Editor's note: free software is not free to run | Company page and dashboard: billable Meta messages and AI tokens per brand |
