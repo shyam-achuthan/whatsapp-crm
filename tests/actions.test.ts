@@ -72,7 +72,7 @@ before(async () => {
   const up = (s: any) => new Promise<number>((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
   shopPort = await up(shopApp.http); process.env.GRAPH_API_URL = `http://127.0.0.1:${await up(meta)}`; process.env.PRIVATE_TOOL_HOSTS = "127.0.0.1"; delete process.env.ANTHROPIC_API_KEY;
 });
-after(async () => { console.error = real; for (const s of [shopApp.http, meta]) { s.closeAllConnections(); s.close(); } await sql.end(); });
+after(async () => { console.error = real; for (const s of [shopApp.http, meta]) { s.close(); s.closeAllConnections(); } await sql.end({ timeout: 5 }); });
 
 test("inbox and desk", async () => {
   await as(a.priya, a.ws); const { contact, chat, wa } = await customer(a);
@@ -97,7 +97,7 @@ test("numbers and groups", async () => {
   await ok("saveTeam", { id: t.id, name: "Late", first_reply_mins: 5, next_reply_mins: 5, cover_mins: 5, clock: "hours", member: [a.rahul] });
   await ok("saveNumber", { label: "Backup", team: t.id, owner: a.rahul }); const n = await one(sql`select id from numbers where label = 'Backup'`); await ok("saveNumber", { id: n.id, label: "Spare", team: a.team });
   const { chat } = await customer(a), tpl = await one(sql`select id from templates where workspace_id = ${a.ws} and name = 'hello'`);
-  const next = await ok("switchNumber", [chat]); assert.ok(next.data); const w = await customer(a); await sql`update conversations set assignee_id = null where id = ${w.chat}`;
+  await no("switchNumber", [chat], /works again/); await sql`update numbers set health = 'down' where id = ${a.line}`; const next = await ok("switchNumber", [chat]); await sql`update numbers set health = 'ok'`; assert.ok(next.data); const w = await customer(a); await sql`update conversations set assignee_id = null where id = ${w.chat}`;
   await sql`update numbers set health = 'down' where id = ${a.line}`; assert.match((await ok("moveWaiting", { from: a.line, to: n.id, template: tpl.id, var: ["{first_name}"] })).ok, /moved to Spare$/); await sql`update numbers set health = 'ok'`;
   await ok("deleteTeam", [t.id]); await no("deleteTeam", [a.team], /main group/);
 });

@@ -14,6 +14,8 @@ export DATA_DIR="$out/files"
 DATABASE_URL="$url" npx tsx --test tests/unit.test.ts >"$out/unit" 2>&1 & pids="$!"
 docker exec "$name" createdb -U postgres crm_test_a
 TSX_TSCONFIG_PATH=tests/tsconfig.json DATABASE_URL="${url}_a" npx tsx --test tests/actions.test.ts >"$out/actions" 2>&1 & pids="$pids $!"
+docker exec "$name" createdb -U postgres crm_test_r
+TSX_TSCONFIG_PATH=tests/tsconfig.json DATABASE_URL="${url}_r" npx tsx --test tests/routes.test.ts >"$out/routes" 2>&1 & pids="$pids $!"
 docker exec "$name" createdb -U postgres crm_test_c
 DATABASE_URL="${url}_c" npx tsx --test tests/chaos.test.ts >"$out/chaos" 2>&1 & pids="$pids $!"
 for i in $(seq $n); do
@@ -24,6 +26,6 @@ done
 ( sleep 240; echo "TIMED OUT after 4 minutes" >>"$out/unit"; kill $pids 2>/dev/null; sleep 2; kill -9 $pids 2>/dev/null ) >/dev/null 2>&1 & dog=$!
 for p in $pids; do wait "$p" || bad=1; done
 kill $dog 2>/dev/null || true
-cat "$out"/unit "$out"/actions "$out"/chaos "$out"/flow*; rm -r "$out"
+cat "$out"/unit "$out"/actions "$out"/routes "$out"/chaos "$out"/flow*; rm -r "$out"
 if wait $types; then echo "Types OK"; else bad=1; fi
 [ $bad = 0 ] && echo "ALL PASSED" || { echo "SOME CHECKS FAILED"; exit 1; }
