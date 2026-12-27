@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readBody } from "./body";
 import { sql } from "./db";
 import { sha256 } from "./crypto";
 import { UserError } from "./outbound";
@@ -13,7 +14,9 @@ export function apiRoute<S extends z.ZodType>(schema: S, fn: (ws: Workspace, bod
     const [ws] = await sql<Workspace[]>`select * from workspaces where id = ${k.workspace_id} and active`;
     if (!ws) return Response.json({ error: "Workspace is suspended" }, { status: 403 });
     let body: unknown;
-    try { body = req.method === "GET" ? Object.fromEntries(new URL(req.url).searchParams) : await req.json(); } catch { return Response.json({ error: "Body must be JSON" }, { status: 400 }); }
+    const raw = req.method === "GET" ? null : await readBody(req, 1024 * 1024);
+    if (req.method !== "GET" && !raw) return Response.json({ error: "Body can be up to 1 MB" }, { status: 413 });
+    try { body = raw ? JSON.parse(raw.toString("utf8")) : Object.fromEntries(new URL(req.url).searchParams); } catch { return Response.json({ error: "Body must be JSON" }, { status: 400 }); }
     const p = schema.safeParse(body);
     if (!p.success) return Response.json({ error: "Invalid request", details: z.flattenError(p.error) }, { status: 400 });
     // Sending the same key again returns the first answer, so a lost connection never means a second message.

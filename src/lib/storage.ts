@@ -28,6 +28,16 @@ export async function sweepFiles(db: Db) {
   }
   return gone.length;
 }
+/** The only types a browser may open on our address. Compared whole, because "image/png,text/html" starts like a picture and runs as a page. */
+const SHOWN = /^(image\/(png|jpeg|webp|gif)|audio\/(ogg|mpeg|mp4|aac|amr|webm|wav|x-m4a)|video\/(mp4|3gpp|webm))$/;
+export function safeType(raw: string | null | undefined): { type: string; inline: boolean } {
+  const type = (raw ?? "").split(";")[0].trim().toLowerCase(), inline = SHOWN.test(type);
+  return { type: inline ? type : "application/octet-stream", inline };
+}
+/** What is stored and passed on about a file: one plain type, or none. */
+export const plainType = (raw: string | null | undefined) => { const t = (raw ?? "").trim(); return /^[\w.+-]+\/[\w.+-]+(\s*;[^,]*)?$/.test(t) ? t : "application/octet-stream"; };
+/** Sent with every file, so even one that gets past the checks can't run a script here. */
+export const FILE_HEADERS = { "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" };
 /** Identifies images by content, not by the name or type a client claims. SVG is excluded because it can run scripts. */
 export function sniffImage(b: Uint8Array): string | null {
   const h = Buffer.from(b.subarray(0, 12));

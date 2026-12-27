@@ -1,5 +1,6 @@
 import { sql } from "@/lib/db";
 import { decrypt, hmac, safeEqual } from "@/lib/crypto";
+import { readBody, tooLarge } from "@/lib/body";
 import { queueChange } from "@/lib/inbound";
 
 export async function GET(req: Request) {
@@ -14,7 +15,8 @@ export async function GET(req: Request) {
  * app secret must have signed the request, so one brand's Meta app can't inject messages into another's inbox.
  */
 export async function POST(req: Request) {
-  const raw = Buffer.from(await req.arrayBuffer());
+  const raw = await readBody(req);
+  if (!raw) return tooLarge();
   const sig = req.headers.get("x-hub-signature-256") ?? "";
   let body: any;
   try { body = JSON.parse(raw.toString("utf8")); } catch { return new Response("Bad request", { status: 400 }); }

@@ -18,7 +18,7 @@ import { headerFile } from "@/lib/templates";
 import { sendLater, takeOver } from "@/lib/later";
 import { queueMessage, UserError } from "@/lib/outbound";
 import { enqueue } from "@/lib/queue";
-import { MAX_UPLOAD, saveFile } from "@/lib/storage";
+import { MAX_UPLOAD, plainType, saveFile } from "@/lib/storage";
 import type { Template } from "@/lib/types";
 import { nextMorning, normalizePhone, windowOpen, isHolding } from "@/lib/util";
 
@@ -78,7 +78,7 @@ export async function sendReply(_: Result, f: FormData) {
       const saved = await saveFile(ws.id, new Uint8Array(await file.arrayBuffer()));
       // WhatsApp has no text under a sound, so the words go first as their own message.
       if (kind === "audio" && body) await queueMessage(tx, base, { kind: "text", body });
-      await queueMessage(tx, kind === "audio" && body ? { ...base, promise: undefined, aside: !!until } : base, { kind, body: kind === "audio" ? "" : body, file: saved, mime: file.type || "application/octet-stream", name: file.name.slice(0, 200) });
+      await queueMessage(tx, kind === "audio" && body ? { ...base, promise: undefined, aside: !!until } : base, { kind, body: kind === "audio" ? "" : body, file: saved, mime: plainType(file.type), name: file.name.slice(0, 200) });
     } else await queueMessage(tx, base, { kind: "text", body });
     await takeOver(tx, v.id, user.id);
     if (heard) await stillUnread(tx, v.id, heard);

@@ -13,7 +13,7 @@ import { stoppedMarketing, trySend } from "./outbound";
 import { emit, emitConsent, emitStatus } from "./outgoing-webhooks";
 import { enqueue, RetryLater } from "./queue";
 import { ensureHandler } from "./routing";
-import { removeFile, saveFile } from "./storage";
+import { plainType, removeFile, saveFile } from "./storage";
 import type { Workspace } from "./types";
 import { downloadMedia, STOPPED } from "./whatsapp";
 
@@ -184,7 +184,7 @@ export async function fetchMedia(p: { messageId: string; mediaId: string }) {
   const [ws] = await sql<Workspace[]>`select * from workspaces where id = ${m.workspace_id}`;
   const { data, mime } = await downloadMedia(ws, p.mediaId);
   const file = await saveFile(ws.id, data);
-  const kept = await sql`update messages set media_file = ${file}, media_mime = ${mime} where id = ${p.messageId} and kind <> 'erased' returning id`;
+  const kept = await sql`update messages set media_file = ${file}, media_mime = ${plainType(mime)} where id = ${p.messageId} and kind <> 'erased' returning id`;
   if (!kept.length) return void (await removeFile(file)); // The contact was deleted, or the message got too old, while this was downloading.
   await notify(sql, ws.id, m.conversation_id);
 }
