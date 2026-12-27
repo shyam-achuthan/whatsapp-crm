@@ -7,7 +7,7 @@ import { decrypt } from "./crypto";
 import { sql, type Json } from "./db";
 import { UserError } from "./outbound";
 import { alertAdmins } from "./routing";
-import { inside, isPrivate, outside } from "./outgoing-webhooks";
+import { allowed, inside, isPrivate, outside } from "./outgoing-webhooks";
 
 export interface ToolServer { id: string; workspace_id: string; name: string; url: string; headers_enc: string | null; enabled: boolean; last_ok: boolean | null; last_note: string | null; last_at: Date | null }
 export interface Schema { type: "object"; properties?: Record<string, any>; required?: string[]; [k: string]: unknown }
@@ -18,8 +18,7 @@ export interface Tool {
 const CALL_MS = 15_000, MAX_TEXT = 12_000;
 
 // ---- Reaching the server ----
-/** Hosts on the private network that whoever runs this installation has allowed by name. */
-const trusted = (host: string) => (process.env.PRIVATE_TOOL_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean).includes(host);
+const trusted = (host: string) => allowed("PRIVATE_TOOL_HOSTS", host);
 export function checkToolUrl(raw: string): URL {
   let u: URL;
   try { u = new URL(raw); } catch { throw new UserError("Enter the full address, such as https://shop.example.com/mcp"); }

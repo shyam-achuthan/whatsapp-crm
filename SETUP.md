@@ -60,7 +60,7 @@ To share one Claude key between brands that haven't chosen their own AI, set `AN
 
 ## 4. Go live on WhatsApp
 
-1. **Domain and HTTPS.** Point your domain at the server. In `.env` set `APP_URL=https://crm.company.com` and `DOMAINS=crm.company.com`, then run `docker compose --profile https up -d`. If you use Coolify, Nginx or similar, send traffic to port 3200 instead, and forward `Host` and `X-Forwarded-Proto`.
+1. **Domain and HTTPS.** Point your domain at the server. In `.env` set `APP_URL=https://crm.company.com` and `DOMAINS=crm.company.com`, then run `docker compose --profile https up -d`. If you use Coolify, Nginx or similar, send traffic to port 3200 instead, and forward `Host`, `X-Forwarded-Proto` and the visitor's address. In Nginx that last one is `proxy_set_header X-Forwarded-For $remote_addr;`. Without it everyone shares one limit on wrong passwords. Keep port 3200 itself closed to the internet.
 2. **Meta app.** At developers.facebook.com, create a Business app and add WhatsApp. Create a system user token with `whatsapp_business_messaging` and `whatsapp_business_management`.
 3. **Connect.** In **Settings → WhatsApp**, choose WhatsApp Cloud API, then enter the business account ID, token and app secret. The app checks them with Meta before switching over. If a number isn't registered, press **Register**.
 4. **Webhook.** Copy the callback URL and verify token from the same page into Meta → WhatsApp → Configuration, and subscribe to `messages`.

@@ -27,8 +27,8 @@ export async function emitStatus(db: Db, messageId: string) {
 }
 
 const blocked = new BlockList();
-for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const) blocked.addSubnet(net, bits, "ipv4");
-for (const [net, bits] of [["::", 128], ["::1", 128], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) blocked.addSubnet(net, bits, "ipv6");
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["168.63.129.16", 32], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const) blocked.addSubnet(net, bits, "ipv4");
+for (const [net, bits] of [["::", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["2001::", 32], ["2002::", 16], ["fec0::", 10], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) blocked.addSubnet(net, bits, "ipv6");
 export const isPrivate = (ip: string) => blocked.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4");
 
 const base = { maxResponseSize: 4 * 1024 * 1024, connections: 4 };
@@ -40,11 +40,13 @@ export const outside = new Agent({ ...base, connect: { lookup: (host, opts, cb) 
   return opts.all ? (cb as any)(null, all) : cb(null, all[0].address, all[0].family);
 }) } });
 
+/** Hosts on the private network that whoever runs this installation has allowed by name, one list for tools and one for webhooks. */
+export const allowed = (list: "PRIVATE_TOOL_HOSTS" | "PRIVATE_WEBHOOK_HOSTS", host: string) => (process.env[list] ?? "").split(",").map((h) => h.trim()).filter(Boolean).includes(host.replace(/^\[|\]$/g, ""));
 /** Brand admins choose these URLs, so refuse ones that point inside the host's own network. */
 export async function assertPublicUrl(raw: string) {
   const u = new URL(raw);
   if (!["https:", "http:"].includes(u.protocol)) throw new Error("Webhook URLs must use http or https.");
-  if (process.env.ALLOW_PRIVATE_WEBHOOKS === "true") return;
+  if (allowed("PRIVATE_WEBHOOK_HOSTS", u.hostname)) return;
   const addrs = await lookup(u.hostname.replace(/^\[|\]$/g, ""), { all: true });
   if (addrs.some((a) => isPrivate(a.address))) throw new Error("Webhook URL points to a private address.");
 }
@@ -56,7 +58,7 @@ export async function deliverWebhook(p: { endpointId: string; body: string }) {
   try {
     await assertPublicUrl(e.url);
     const r = await rawFetch(e.url, {
-      dispatcher: process.env.ALLOW_PRIVATE_WEBHOOKS === "true" ? inside : outside, method: "POST", body: p.body, redirect: "manual", signal: AbortSignal.timeout(10_000),
+      dispatcher: allowed("PRIVATE_WEBHOOK_HOSTS", new URL(e.url).hostname) ? inside : outside, method: "POST", body: p.body, redirect: "manual", signal: AbortSignal.timeout(10_000),
       headers: { "content-type": "application/json", "x-crm-signature": `sha256=${hmac(decrypt(e.secret_enc), p.body)}` },
     });
     void r.body?.cancel().catch(() => {});

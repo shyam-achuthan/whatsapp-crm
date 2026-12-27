@@ -1,5 +1,9 @@
 # DOMAINS is a comma-separated list, for example: crm.company.com, chat.clinic.com
 {$DOMAINS} {
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 20MB
+	}
 	encode zstd gzip {
 		match {
 			header Content-Type text/html*

@@ -100,7 +100,7 @@ Check `x-crm-signature`: it is `sha256=` followed by the HMAC-SHA256 of the raw 
 
 ## n8n: lead follow-up
 
-1. Start with a **Webhook** node and add its URL in the CRM. If n8n is on a private network, set `ALLOW_PRIVATE_WEBHOOKS=true`.
+1. Start with a **Webhook** node and add its URL in the CRM. If n8n is on a private network, add its host name to `PRIVATE_WEBHOOK_HOSTS` in `.env`. Every brand on the install can then send to that host.
 2. On `message.received`, classify the enquiry, then call `POST /deals` with `move: true`.
 3. On `conversation.handoff`, alert your team in Slack or email.
 4. For later follow-ups, call `POST /messages` with an approved template. Consent rules still apply.
