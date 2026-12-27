@@ -1,0 +1,40 @@
+{
+  "name": "CRM Agent",
+  "android_id": "com.example.crmagent",
+  "ios_id": "com.example.crmagent",
+  "server": "",
+  "icon": "",
+  "follow_brand_color": false,
+  "colors": {
+    "accent": "#D9480F",
+    "background": "#FBF8F2",
+    "surface": "#FFFEFB",
+    "soft": "#F3EDE2",
+    "line": "#E8DFD0",
+    "text": "#221510",
+    "muted": "#6D5D50",
+    "note": "#FFF5D6",
+    "good": "#1C6B3C",
+    "bad": "#A8231A"
+  },
+  "dark_colors": {
+    "accent": "#F0763F",
+    "background": "#171210",
+    "surface": "#211A17",
+    "soft": "#2C2420",
+    "line": "#3B312B",
+    "text": "#F5EEE6",
+    "muted": "#B5A698",
+    "note": "#40351A",
+    "good": "#7CCB9A",
+    "bad": "#FF9A8F"
+  },
+  "firebase": {
+    "project_id": "",
+    "sender_id": "",
+    "android_app_id": "",
+    "android_api_key": "",
+    "ios_app_id": "",
+    "ios_api_key": ""
+  }
+}

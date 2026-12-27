@@ -1,0 +1,6 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
+#include "Generated.xcconfig"
+APP_DISPLAY_NAME=CRM Agent
+APP_BUNDLE_ID=com.example.crmagent
+APP_ICON=AppIcon
+#include? "Brand.xcconfig"

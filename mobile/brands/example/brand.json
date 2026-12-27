@@ -1,0 +1,8 @@
+{
+  "name": "Bloom Clinic",
+  "android_id": "com.example.bloomclinic",
+  "ios_id": "com.example.bloomclinic",
+  "server": "https://crm.example.com",
+  "colors": { "accent": "#0F766E", "background": "#F5FAF9", "surface": "#FFFFFF", "soft": "#E6F1EF", "line": "#D3E3E0" },
+  "dark_colors": { "accent": "#5CC8BC" }
+}

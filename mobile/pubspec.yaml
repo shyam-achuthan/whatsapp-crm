@@ -1,0 +1,34 @@
+name: crm_agent
+description: "The phone app for people who answer customers."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_core: ^5.1.0
+  firebase_messaging: ^17.0.1
+  flutter_secure_storage: ^11.2.0
+  http: ^1.7.0
+  image_picker: ^1.2.3
+  file_picker: ^13.6.0
+  path_provider: ^2.1.6
+  open_filex: ^5.0.0
+  just_audio: ^0.10.6
+  record: ^6.2.1
+  http_parser: ^4.1.3
+  url_launcher: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  image: ^4.15.1
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
