@@ -1,0 +1,11 @@
+# DOMAINS is a comma-separated list, for example: crm.company.com, chat.clinic.com
+{$DOMAINS} {
+	encode zstd gzip {
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type *javascript*
+		}
+	}
+	reverse_proxy web:3000
+}

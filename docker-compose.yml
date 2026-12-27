@@ -1,0 +1,71 @@
+name: whatsapp-crm
+
+x-app: &app
+  image: whatsapp-crm:local
+  pull_policy: never # Built here by the migrate service, never downloaded
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD:?Run ./scripts/setup.sh first}@postgres:5432/crm
+    APP_KEY: ${APP_KEY:?Run ./scripts/setup.sh first}
+    APP_URL: ${APP_URL:-}
+    ALERT_URL: ${ALERT_URL:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    AI_MODEL: ${AI_MODEL:-claude-opus-5-6}
+    GRAPH_API_VERSION: ${GRAPH_API_VERSION:-v27.0}
+    ALLOW_PRIVATE_WEBHOOKS: ${ALLOW_PRIVATE_WEBHOOKS:-false}
+    PRIVATE_TOOL_HOSTS: ${PRIVATE_TOOL_HOSTS:-}
+  volumes: [files:/data]
+  logging: &logs { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    logging: *logs
+    restart: unless-stopped
+    environment: { POSTGRES_USER: crm, POSTGRES_DB: crm, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U crm -d crm -h 127.0.0.1"], interval: 3s, timeout: 3s, retries: 20 }
+
+  migrate:
+    <<: *app
+    build: .
+    restart: "no"
+    command: ["node", "dist/migrate.mjs"]
+    environment: { <<: *env, ADMIN_EMAIL: "${ADMIN_EMAIL:-}", ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}", SEED_DEMO: "${SEED_DEMO:-true}", DEMO_PASSWORD: "${DEMO_PASSWORD:-}" }
+    depends_on: { postgres: { condition: service_healthy } }
+
+  web:
+    <<: *app
+    ports: ["${BIND:-127.0.0.1}:${PORT:-3200}:3000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health?web"], interval: 15s, timeout: 5s, retries: 5, start_period: 15s }
+
+  worker:
+    <<: *app
+    command: ["node", "dist/index.mjs"]
+    init: true # Lets the watchdog end a stuck worker, so Docker starts a new one
+    stop_grace_period: 70s
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  # A pretend shop to try connected tools with: http://demo-shop:8080/mcp
+  demo-shop:
+    image: whatsapp-crm:local
+    pull_policy: never
+    profiles: [demo]
+    restart: unless-stopped
+    command: ["node", "dist/demo-shop.mjs"]
+    environment: { DEMO_SHOP_PORT: "8080" }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  # Automatic HTTPS for your domains: docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    logging: *logs
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAINS: "${DOMAINS:-localhost}" }
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy:/data]
+    depends_on: [web]
+
+volumes: { db: {}, files: {}, caddy: {} }

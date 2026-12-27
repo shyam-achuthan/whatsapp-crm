@@ -1,0 +1,8 @@
+"use client";
+import { addAgencyAdmin, removeAgencyAdmin } from "@/app/actions/agency";
+import { CreateSecret, ModalButton, RunButton } from "@/components/ui";
+export function Admins({ list, me }: { list: { id: string; name: string; email: string; codes: boolean }[]; me: string }) {
+  return <section className="card"><h2 className="mb-1">Company admins</h2><p className="hint mb-3">They can open every brand, so each of them should turn on sign-in codes under their name.</p>
+    <ul className="mb-4 divide-y divide-line border-y border-line">{list.map((u) => <li key={u.id} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0"><strong className="block truncate">{u.name}</strong><span className="hint block truncate">{u.email}</span>{!u.codes && <span className="block text-sm font-medium text-bad">No sign-in codes yet</span>}</span>{u.id === me ? <span className="hint">You</span> : <RunButton confirm={`Remove ${u.name}? They're signed out now and only keep the brands they belong to.`} label={`Remove ${u.name}`} run={() => removeAgencyAdmin(u.id)}>Remove</RunButton>}</li>)}</ul>
+    <ModalButton label="Add an admin" title="Add a company admin">{() => <CreateSecret action={addAgencyAdmin} submit="Create link" label="Link for them" prefixOrigin note="Send it to them yourself, in a chat or call you trust. It lasts one hour. They get access once they have chosen a new password."><p>They will be able to open and change everything for <strong>every brand</strong>.</p><label className="field"><span>Email</span><input className="input" type="email" name="email" required /><small>They need an account already. Invite them to any brand first.</small></label></CreateSecret>}</ModalButton></section>;
+}

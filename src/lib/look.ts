@@ -1,0 +1,28 @@
+import { sql, type Db } from "./db";
+
+export interface Look { user_id: string; person: string; kind: "closed" | "late" | "self" | "spoke" | "said" | "none"; n: number; chats: { id: string; name: string | null; username: string | null; wa_id: string | null }[] }
+/** Things that are often fine but make results look better than they were. Shown to managers as facts to ask about, never as a score. teams = only these groups. */
+export const worthALook = (db: Db, wsId: string, teams: string[] | null) => db<Look[]>`
+  with x as (
+    select e.by_user as who, case e.kind when 'closed_waiting' then 'closed' when 'call_talked' then 'spoke' when 'called_answer' then 'said' when 'no_reply' then 'none' else 'self' end as kind, e.conversation_id, e.at from conversation_events e
+      where e.workspace_id = ${wsId} and e.at > now() - interval '7 days' and e.by_user is not null and (e.kind in ('closed_waiting', 'call_talked', 'called_answer', 'no_reply') or (e.kind in ('handover', 'transfer') and e.to_user = e.by_user and e.from_user is distinct from e.by_user))
+    union all select answered_by, 'late', conversation_id, answered_at from waits where workspace_id = ${wsId} and answered_at > now() - interval '7 days' and holding and not own_met and sender = 'agent' and answered_by is not null)
+  select x.who as user_id, u.name as person, x.kind, count(*)::int as n, (array_agg(distinct jsonb_build_object('id', v.id, 'name', c.name, 'username', c.username, 'wa_id', c.wa_id)))[1:10] as chats
+  from x join users u on u.id = x.who join conversations v on v.id = x.conversation_id join contacts c on c.id = v.contact_id
+  where ${teams ? db`v.team_id = any(${teams}::uuid[])` : db`true`} group by 1, 2, 3 order by 2, 4 desc, 3`;
+
+export const FIGURES = ["won", "received", "replies", "changes"] as const;
+/** The rows behind a figure, chosen exactly as the page counts them. Either the last 30 days, or whole days in the business's time zone. */
+export async function figureRows(wsId: string, tz: string, what: (typeof FIGURES)[number], span: { from: string; to: string } | null, db: Db = sql) {
+  const within = (col: ReturnType<Db>) => (span ? db`${col} >= ${span.from}::date::timestamp at time zone ${tz} and ${col} < (${span.to}::date + 1)::timestamp at time zone ${tz}` : db`${col} > now() - interval '30 days'`);
+  const day = (col: ReturnType<Db>) => db`to_char(${col} at time zone ${tz}, 'YYYY-MM-DD HH24:MI')`;
+  if (what === "won") return db`select ${day(db`d.won_at`)} as "Won", c.name as "Customer", d.title as "Deal", coalesce(u.name, 'Nobody credited') as "Won by", d.value::float8 as "Value", d.id as "Deal ID" from deals d join contacts c on c.id = d.contact_id left join users u on u.id = d.won_by where d.workspace_id = ${wsId} and ${within(db`d.won_at`)} order by d.won_at, d.id`;
+  if (what === "received") return db`select p.received_on::text as "Date", c.name as "Customer", d.title as "Deal", p.amount::float8 as "Amount", case when p.amount < 0 then 'Refund' else 'Payment' end as "Type", p.note as "Note", coalesce(p.ref, '') as "Reference", coalesce(u.name, case when p.ref is null then '' else 'Another system' end) as "Recorded by", to_char(p.at at time zone ${tz}, 'YYYY-MM-DD HH24:MI') as "Written down", p.id as "Payment ID", d.id as "Deal ID" from payments p join deals d on d.id = p.deal_id join contacts c on c.id = d.contact_id left join users u on u.id = p.by_user
+    where d.workspace_id = ${wsId} and ${span ? db`p.received_on between ${span.from}::date and ${span.to}::date` : db`p.received_on > (now() at time zone ${tz})::date - 30`} order by p.received_on, p.at`;
+  // Anything entered, edited or removed after the period had ended, that changes its totals.
+  if (what === "changes") return db`select ${day(db`e.at`)} as "Changed", coalesce(u.name, 'Another system') as "By", case e.kind when 'payment' then 'Payment added' when 'refund' then 'Refund added' when 'payment_removed' then 'Payment removed' when 'value' then 'Won value changed' when 'won' then 'Marked as won' else 'No longer won' end as "What",
+      case when e.kind in ('payment', 'refund', 'payment_removed') then 'Money received' else 'Deals won' end as "Total it changes", e.about::text as "Counts for", e.delta::float8 as "Difference", c.name as "Customer", d.title as "Deal", d.id as "Deal ID"
+    from deal_events e join deals d on d.id = e.deal_id join contacts c on c.id = d.contact_id left join users u on u.id = e.by_user where e.workspace_id = ${wsId} and e.delta <> 0 and ${span ? db`e.about between ${span.from}::date and ${span.to}::date and e.at >= (${span.to}::date + 1)::timestamp at time zone ${tz}` : db`e.about < date_trunc('month', now() at time zone ${tz})::date and e.at > now() - interval '30 days' and date_trunc('month', e.at at time zone ${tz}) > date_trunc('month', e.about::timestamp)`} order by e.at, e.id`;
+  return db`select ${day(db`w.waiting_since`)} as "Customer began waiting", ${day(db`w.answered_at`)} as "Answered", c.name as "Customer", t.name as "Group", case w.sender when 'closed' then 'Closed without an answer' when 'ai' then 'AI' when 'bot' then 'Automation' when 'api' then 'Another system' else coalesce(u.name, 'Removed person') end as "Answered by", o.name as "Owner", round(w.work_secs / 60.0, 1)::float8 as "Working minutes", case when w.met then 'Yes' else 'No' end as "In time"
+    from waits w join conversations v on v.id = w.conversation_id join contacts c on c.id = v.contact_id left join teams t on t.id = w.team_id left join users u on u.id = w.answered_by left join users o on o.id = w.owner_id where w.workspace_id = ${wsId} and not w.holding and ${within(db`w.answered_at`)} order by w.answered_at, w.id`;
+}

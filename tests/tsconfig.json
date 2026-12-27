@@ -1,0 +1,1 @@
+{ "extends": "../tsconfig.json", "compilerOptions": { "incremental": false, "paths": { "@/*": ["../src/*"], "next/cache": ["./fakes/next.ts"], "next/headers": ["./fakes/next.ts"], "next/navigation": ["./fakes/next.ts"] } }, "include": ["./**/*.ts", "../next-env.d.ts"] }

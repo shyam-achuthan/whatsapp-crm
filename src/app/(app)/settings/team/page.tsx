@@ -1,0 +1,32 @@
+import { invite, revokeInvite } from "@/app/actions/settings";
+import { Availability, LeavePlanner, type Leave } from "@/components/desk";
+import { CreateSecret, LocalTime, RunButton } from "@/components/ui";
+import { requireCtx } from "@/lib/auth";
+import { sql } from "@/lib/db";
+import { dropDesk } from "@/app/actions/desks";
+import { sayHours, type Hours } from "@/lib/hours";
+import { NewDesk, Person } from "./view";
+export const metadata = { title: "Team" };
+export default async function P() {
+  const { ws, role, user } = await requireCtx("admin");
+  const team = await sql`select u.id, u.name, u.email, u.totp_at is not null as codes, m.role, m.available, m.hours, (select max(a.ends_at) from absences a where a.workspace_id = m.workspace_id and a.user_id = m.user_id and now() between a.starts_at and a.ends_at) as leave, (select count(*)::int from deals d join stages s on s.id = d.stage_id where d.workspace_id = m.workspace_id and d.owner_id = u.id and s.kind = 'open') as deals, (select count(*)::int from deals d where d.workspace_id = m.workspace_id and d.owner_id = u.id and d.follow_up_on is not null) as due, (select count(*) from api_keys k where k.workspace_id = m.workspace_id and k.made_by = u.id)::int + (select count(*) from webhook_endpoints h where h.workspace_id = m.workspace_id and h.made_by = u.id)::int as links, (select string_agg(t.name, ', ') from team_members x join teams t on t.id = x.team_id where x.user_id = u.id and x.workspace_id = m.workspace_id) as groups from memberships m join users u on u.id = m.user_id where m.workspace_id = ${ws.id} order by m.role = 'owner' desc, u.name`;
+  const usual: Hours = Array.from({ length: 7 }, (_, d) => (ws.work_days.includes(d) ? [ws.hours_start * 60, (ws.hours_end % 24) * 60] : null));
+  const pending = await sql`select id, email, role, expires_at from invites where workspace_id = ${ws.id} and accepted_at is null and expires_at > now() order by expires_at desc`;
+  const teams = await sql`select id, name from teams where workspace_id = ${ws.id} order by is_default desc, name`;
+  const leave = await sql<Leave[]>`select a.id, u.name, c.name as cover, a.starts_at, a.ends_at from absences a join users u on u.id = a.user_id left join users c on c.id = a.cover_id where a.workspace_id = ${ws.id} and a.ends_at > now() order by a.starts_at`;
+  const desks = await sql<{ id: string; name: string; lock_mins: number; on: string | null }[]>`select d.id, d.name, d.lock_mins, (select u.name from sessions s join users u on u.id = s.user_id where s.desk_id = d.id and s.expires_at > now() limit 1) as on from desks d where d.workspace_id = ${ws.id} order by d.name`;
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+      <div className="flex flex-col gap-6"><section className="card"><h2 className="mb-2">People</h2><ul className="divide-y divide-line">{team.map((m) => <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-48 flex-1"><strong>{m.name}</strong><div className="hint break-all">{m.email}</div><div className="hint">{({ owner: "Owner", admin: "Admin", agent: "Agent" } as Record<string, string>)[m.role]} · {m.groups ?? "No group"}{m.role !== "agent" && (m.codes ? " · sign-in codes on" : " · no sign-in codes")}</div>{m.hours && <div className="hint">{sayHours(m.hours)}</div>}</div><div className="flex w-full items-center justify-between gap-3 sm:w-auto"><Availability on={m.available} leave={m.leave} id={m.id} name={m.name} /><Person links={m.links} deals={m.deals} due={m.due} id={m.id} role={m.role} name={m.name} canOwner={role === "owner"} self={m.id === user.id} week={m.hours} usual={usual} says={m.hours ? sayHours(m.hours) : ""} others={team.filter((x) => x.id !== m.id).map((x) => ({ id: x.id, name: x.name }))} /></div></li>)}{!team.length && <li className="py-3 text-muted">No one has joined yet.</li>}</ul></section>
+        {pending.length > 0 && <section className="card"><h2 className="mb-2">Waiting to join</h2><ul className="divide-y divide-line">{pending.map((i) => <li key={i.id} className="flex items-center justify-between gap-3 py-2"><div><span className="break-all">{i.email}</span><div className="hint">{i.role} · link works until <LocalTime at={i.expires_at} mode="full" /></div></div><RunButton run={revokeInvite.bind(null, i.id)}>Revoke</RunButton></li>)}</ul></section>}</div>
+      <div className="flex flex-col gap-6"><section className="card"><h2 className="mb-1">Invite someone</h2><p className="hint mb-4">Each person signs in with their own email and password and gets their own dashboard.</p><CreateSecret action={invite} submit="Create invite link" label="Invite link" note="Send this link to them yourself. It works once, for 7 days." prefixOrigin>
+        <label className="field"><span>Email</span><input className="input" type="email" name="email" required /></label>
+        <label className="field"><span>Role</span><select className="input" name="role" defaultValue="agent"><option value="agent">Agent: inbox, contacts, pipeline</option><option value="admin">Admin: everything except owners</option>{role === "owner" && <option value="owner">Owner: everything</option>}</select></label>
+        <label className="field"><span>Group</span><select className="input" name="team">{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label></CreateSecret></section>
+        <section className="card"><h2 className="mb-1">Leave and cover</h2><p className="hint mb-4">Waiting chats move when the leave starts. Customers return to their owner afterwards.</p><LeavePlanner leave={leave} people={team.map((m) => ({ id: m.id, name: m.name }))} /></section>
+        <section className="card"><h2 className="mb-1">Shared screens</h2><p className="hint mb-4">For a counter or reception computer. Agents pick their name and type a 4-digit PIN, and it locks by itself. Admins still use their password.</p>
+          {desks.length > 0 && <ul className="mb-4 divide-y divide-line border-y border-line">{desks.map((d) => <li key={d.id} className="flex items-center justify-between gap-3 py-2"><span><strong>{d.name}</strong><span className="hint block">{d.on ? `${d.on} is signed in` : "Locked"}, locks after {d.lock_mins} min</span></span><RunButton label={`Remove ${d.name}`} confirm={`Remove ${d.name}? Anyone signed in there is signed out, and PINs stop working on it.`} run={dropDesk.bind(null, d.id)}>Remove</RunButton></li>)}</ul>}
+          <NewDesk /></section></div>
+    </div>
+  );
+}
