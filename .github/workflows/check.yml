@@ -8,11 +8,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults: { run: { working-directory: web } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm test
@@ -22,4 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: docker build -t whatsapp-crm:check .
+      - run: docker build -f web/Dockerfile -t whatsapp-crm:check .
+  phone-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: git clone --quiet --depth 1 --branch 3.38.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" && echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: ./mobile/app.sh test

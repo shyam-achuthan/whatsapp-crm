@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs type checks, unit tests and end-to-end engine tests against a throwaway Postgres.
 set -eu
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../web"
 name="crm-test-$$"
 docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=test -e POSTGRES_DB=crm_test -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data postgres:17-alpine -c fsync=off >/dev/null
 trap 'docker stop -t 1 "$name" >/dev/null' EXIT

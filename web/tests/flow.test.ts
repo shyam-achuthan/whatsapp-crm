@@ -84,6 +84,7 @@ before(async () => {
   await sql.unsafe(await readFile("migrations/041_old_notes.sql", "utf8"));
   await sql.unsafe(await readFile("migrations/042_how_to_pay.sql", "utf8"));
   await sql.unsafe(await readFile("migrations/043_ai_choice.sql", "utf8"));
+  await sql.unsafe(await readFile("migrations/044_app.sql", "utf8"));
   oldDeal = (await sql`select won_at = moved_at as at, won_by = owner_id as mine, owner_id is not null as owned from deals`)[0];
   upgraded = (await sql`select n.phone_number_id, n.display_phone, n.is_default, u.name as owner, (select count(*)::int from team_members where team_id = v.team_id) as people from conversations v join numbers n on n.id = v.number_id join users u on u.id = v.owner_id`)[0];
   await new Promise<void>((r) => meta.listen(0, "127.0.0.1", r));
@@ -98,7 +99,7 @@ async function workspace(phoneId: string, secret: string, kit = "store") {
   await sql`update faqs set answer = 'Yes, both days.' where workspace_id = ${w.id} and question like 'Do you deliver%'`;
   return w.id as string;
 }
-beforeEach(async () => { await sql`truncate workspaces, jobs cascade`; sent = []; paths = []; reply = () => [200, { messages: [{ id: `wamid.${++seq}` }] }]; ws = await workspace("111", "s1"); other = await workspace("222", "s2"); });
+beforeEach(async () => { await sql`truncate workspaces, jobs, stops cascade`; sent = []; paths = []; reply = () => [200, { messages: [{ id: `wamid.${++seq}` }] }]; ws = await workspace("111", "s1"); other = await workspace("222", "s2"); });
 const msg = (text: string, o: any = {}) => ({ contacts: [{ profile: { name: "Riya", username: o.username }, wa_id: o.from === null ? undefined : "919800000001", user_id: o.uid }], messages: [{ from: o.from === null ? undefined : "919800000001", from_user_id: o.uid, id: o.id ?? `in.${++seq}`, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: text } }] });
 const say = (text: string, o?: any, w = ws) => processChange({ workspaceId: w, value: msg(text, o) });
 /** Runs AI and send jobs to completion. */
@@ -788,7 +789,7 @@ test("disk: the company hears once a day while space is short", async () => {
   await office(); const [a] = await sql`insert into users (email, name, password_hash, is_agency_admin) values (${`d${++seq}@example.com`}, 'A', 'x', true) returning id`; await sql`delete from jobs`; await sql`delete from app_state where name = 'disk'`; const low = async () => ({ free: 1e9, total: 1e11, low: true }); await watchDisk(async () => ({ free: 9e10, total: 1e11, low: false })); await watchDisk(low); await watchDisk(low); const jobs = await sql`select payload from jobs where kind = 'push'`; assert.equal(jobs.length, 1); assert.match(jobs[0].payload.text, /1\.0 GB/); await sql`delete from users where id = ${a.id}`;
 });
 test("after a restore: nothing already due goes out by itself", async () => {
-  await office(); const b = await plannedCast(); await say("hi"); const v = await conv(); await agent(desk.priya, "The price is 500 rupees", v); await queueChange(sql, { workspaceId: ws }, msg("kept")); await sql`update broadcasts set scheduled_at = now() - interval '4 hours'`; await sql.unsafe(await readFile("scripts/after-restore.sql", "utf8")).simple(); await startDue(); const r = await b.now(); assert.equal(r.status, "paused"); assert.match(r.problem, /Restored/); assert.equal((await sql`select status from messages where direction = 'out'`)[0].status, "canceled"); assert.deepEqual([...new Set((await sql`select kind from jobs`).map((j) => j.kind))], ["wa_change"]);
+  await office(); const b = await plannedCast(); await say("hi"); const v = await conv(); await agent(desk.priya, "The price is 500 rupees", v); await queueChange(sql, { workspaceId: ws }, msg("kept")); await sql`update broadcasts set scheduled_at = now() - interval '4 hours'`; await sql.unsafe(await readFile("../scripts/after-restore.sql", "utf8")).simple(); await startDue(); const r = await b.now(); assert.equal(r.status, "paused"); assert.match(r.problem, /Restored/); assert.equal((await sql`select status from messages where direction = 'out'`)[0].status, "canceled"); assert.deepEqual([...new Set((await sql`select kind from jobs`).map((j) => j.kind))], ["wa_change"]);
 });
 
 // ---- Money and mornings ----

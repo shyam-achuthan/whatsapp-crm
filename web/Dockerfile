@@ -1,13 +1,14 @@
+# Built from the top folder: docker build -f web/Dockerfile .
 FROM node:24-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 FROM node:24-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY web .
 RUN npm run build && npm run build:worker
 
 # One image runs the web app, the worker and migrations.
@@ -19,7 +20,7 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node migrations ./migrations
+COPY --chown=node:node web/migrations ./migrations
 COPY --chown=node:node LICENSE NOTICE ./
 USER node
 VOLUME /data

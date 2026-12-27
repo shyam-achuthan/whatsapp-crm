@@ -125,8 +125,10 @@ test("a phone number a spreadsheet shortened is refused, not turned into someone
   assert.equal(normalizePhone("919876543210.0", "91"), "919876543210"); assert.equal(normalizePhone("98765 43210", "91"), "919876543210");
 });
 test("a worker stuck in a loop is ended, a busy one that still moves is not", async () => {
-  const { spawnSync } = await import("node:child_process"), run = (body: string) => spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `import { watchdog } from "./src/worker/watchdog.ts"; watchdog(200); ${body}`], { timeout: 15_000 });
-  const stuck = run("setTimeout(() => { for (;;); }, 300)"); assert.equal(stuck.signal, "SIGKILL"); assert.match(String(stuck.stderr), /stuck, restarting/);
+  const { spawnSync } = await import("node:child_process"), { mkdtempSync, writeFileSync } = await import("node:fs"), { tmpdir } = await import("node:os"), dir = mkdtempSync(`${tmpdir()}/watchdog-`);
+  // From a file, as the real worker is started: Node passes "-e" and its options on to the watching thread.
+  const run = (body: string) => { writeFileSync(`${dir}/run.mts`, `import { watchdog } from ${JSON.stringify(new URL("../src/worker/watchdog.ts", import.meta.url).href)}; watchdog(200); ${body}`); return spawnSync(process.execPath, ["--import", "tsx", `${dir}/run.mts`], { timeout: 15_000 }); };
+  const stuck = run("setTimeout(() => { for (;;); }, 2000)"); assert.equal(stuck.signal, "SIGKILL"); assert.match(String(stuck.stderr), /stuck, restarting/);
   assert.equal(run("setTimeout(() => process.exit(0), 1500)").status, 0);
 });
 test("a recorded note becomes real Ogg Opus: every packet kept, in order, with the right length", async () => {

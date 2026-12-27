@@ -14,6 +14,7 @@ x-app: &app
     GRAPH_API_VERSION: ${GRAPH_API_VERSION:-v27.0}
     PRIVATE_WEBHOOK_HOSTS: ${PRIVATE_WEBHOOK_HOSTS:-}
     PRIVATE_TOOL_HOSTS: ${PRIVATE_TOOL_HOSTS:-}
+    FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
   volumes: [files:/data]
   security_opt: &safe ["no-new-privileges:true"]
   cap_drop: &none [ALL]
@@ -31,7 +32,7 @@ services:
 
   migrate:
     <<: *app
-    build: .
+    build: { context: ., dockerfile: web/Dockerfile }
     restart: "no"
     command: ["node", "dist/migrate.mjs"]
     environment: { <<: *env, ADMIN_EMAIL: "${ADMIN_EMAIL:-}", ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}", SEED_DEMO: "${SEED_DEMO:-true}", DEMO_PASSWORD: "${DEMO_PASSWORD:-}" }

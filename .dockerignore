@@ -1,10 +1,12 @@
-node_modules
-.next
-dist
-data
-.env
-.env.*
-.git
-docs
-tests
-backups
+# Only the web app goes into the image, and nothing private.
+*
+!web
+!LICENSE
+!NOTICE
+web/node_modules
+web/.next
+web/dist
+web/data
+web/tests
+**/.env
+**/.env.*

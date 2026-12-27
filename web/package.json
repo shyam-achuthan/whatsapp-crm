@@ -15,7 +15,7 @@
     "build": "next build",
     "build:worker": "esbuild src/worker/index.ts src/worker/migrate.ts src/worker/reset-password.ts src/worker/demo-shop.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --out-extension:.js=.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
     "typecheck": "tsc --noEmit",
-    "test": "./scripts/test.sh"
+    "test": "../scripts/test.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
