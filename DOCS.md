@@ -18,6 +18,7 @@ Every feature, with pictures. To install it, see [SETUP.md](SETUP.md). For a sho
 - [Your own tools](#your-own-tools)
 - [Settings](#settings)
 - [Your account](#your-account)
+- [Phone app](#phone-app)
 - [Running many brands](#running-many-brands)
 - [API and webhooks](#api-and-webhooks)
 - [Safety and privacy](#safety-and-privacy)
@@ -253,7 +254,7 @@ Saving tests the key, look-ups and answer format first. If the test fails, nothi
 
 If Claude's safety check declines a request, some models pass it to another Claude model. Anything else goes to a person.
 
-The scores, prices and models are in `src/lib/models.ts`. Review them every few months, because providers retire models.
+The scores, prices and models are in `web/src/lib/models.ts`. Review them every few months, because providers retire models.
 
 ## Your own tools
 
@@ -295,6 +296,40 @@ Connect your shop, stock, orders or bookings through an MCP server. Each new too
 ![Leave, alerts, PIN and sign-in codes](docs/images/account.webp)
 
 Under your name you can plan leave, turn on phone alerts, set a PIN for shared screens, use sign-in codes from an authenticator app, see where you're signed in, and change your password.
+
+## Phone app
+
+<p>
+  <img src="docs/images/app-today.webp" width="31%" alt="Today: who is waiting, visits and follow-ups">
+  <img src="docs/images/app-chat.webp" width="31%" alt="A chat with a private note">
+  <img src="docs/images/app-alert.webp" width="31%" alt="An alert about a chat that was just handed over">
+</p>
+
+An app for Android and iPhone for people who answer customers. Admins still change settings on the website.
+
+| Page | What it's for |
+|---|---|
+| **Today** | Who is waiting for you, today's visits and follow-ups, notes from your lead, your week, your target and your points |
+| **Chats** | The inbox, most urgent first, with the same filters and search as the website |
+| **Customers** | Find someone, open their chat, add or change them |
+| **Settings** | Available or Away, change brand, alerts, sign out |
+
+In a chat you can:
+
+- send text, photos, files, voice notes, saved replies and templates, and write private notes
+- promise an answer by a time, or send a message later
+- hand the chat over, just to cover or for good
+- close it, or say that no reply is needed, and go straight to the next customer
+- read a summary and use a suggested reply, when AI is on
+- set a reminder, book a visit, move a deal, or call the customer and note how it went
+
+**Live.** While the app is open, everything updates by itself. A bar tells you when the connection is lost. A reply that didn't get through stays on the screen with **Try again**, and is never sent twice. If a colleague answered just before you, the app asks first.
+
+**Alerts.** With the app closed, you hear about new messages, chats given to you and replies that are due soon. A locked phone doesn't show who the customer is, unless an admin turns on **Show customer names in phone alerts** under **Settings → Access**. This needs a [one-time setup](mobile/README.md#alerts-while-the-app-is-closed).
+
+**Private.** Chats aren't saved on the phone. A lost phone can be signed out from the website, and its alerts stop too.
+
+**Your brand.** The name, icon, colours and server are chosen when the app is built. [Build your own](mobile/README.md).
 
 ## Running many brands
 
@@ -338,4 +373,5 @@ Add contacts and leads, send messages, create deals and bookings, and record pay
 - When a group signs its messages, the owner's first name is shown even if a colleague is covering. Turn this off in Settings → Groups if you prefer.
 - For countries with several time zones, a customer's local time is a guess, and the chat says "About".
 - Tool servers that need OAuth or run as a local command (stdio) aren't supported.
+- In the phone app, alerts for a closed app haven't been tried with a real Firebase project yet. Voice notes from customers may open in another app on older iPhones.
 - Tested against stand-ins for Meta, the AI providers and Shopify, not yet with real accounts.

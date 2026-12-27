@@ -17,12 +17,14 @@ The promise behind most decisions: **no customer is left waiting.** If the perso
 | Task | Command |
 |---|---|
 | First start | `./scripts/setup.sh you@example.com`, then `docker compose up -d --build` |
-| All checks | `npm test` (types, unit, flow, actions, routes and chaos tests, against a throwaway Postgres; needs Docker; 1 to 2 minutes) |
-| Types only | `npx tsc --noEmit` |
+| All checks of the website and engine | `cd web && npm test` (types, unit, flow, actions, routes and chaos tests, against a throwaway Postgres; needs Docker; 1 to 2 minutes) |
+| Types only | `cd web && npx tsc --noEmit` |
+| Phone app: checks | `./mobile/app.sh test` (needs Flutter 3.38 or later) |
+| Phone app: run or build | `./mobile/app.sh run\|apk\|aab\|ipa [brands/name]` |
 | Update the running app | `./scripts/upgrade.sh` (backs up, builds, starts, checks, and goes back if unhealthy) |
 | Logs | `docker compose logs -f web worker` |
 
-The app runs at http://localhost:3200. Run `npm test` and an image build before calling work done.
+The app runs at http://localhost:3200. Run `npm test` and an image build before calling work done, and `./mobile/app.sh test` when the phone app or `/api/app` changed.
 
 ## Stack
 
@@ -30,20 +32,26 @@ Next.js 16 (App Router, server actions), React 19, TypeScript, Tailwind 4, Postg
 
 Services: `postgres`, `migrate` (runs once), `web`, `worker`, optional `demo-shop` (profile `demo`) and Caddy (profile `https`). One image runs web, worker and migrations.
 
+The phone app is Flutter (Android and iPhone), in `mobile/`. It has no state library: `Session` is a `ChangeNotifier`.
+
 ## Where things are
+
+The website and engine live in `web/`, the phone app in `mobile/`. Compose, scripts and docs are at the top.
 
 | Path | What |
 |---|---|
-| `src/app/(app)` | Signed-in pages. `page.tsx` loads data, `view.tsx` is the client part |
-| `src/app/(auth)` | Sign-in, codes, invites, password links, shared screens |
-| `src/app/actions` | Server actions, one file per area |
-| `src/app/api` | Meta webhook, `/api/v1`, live updates, files, exports, health |
-| `src/components` | Shared UI. `ui.tsx` has `Form`, `Modal`, `ModalButton`, `RunButton`, `PickThen` |
-| `src/lib` | The engine. Most files open with a comment that says what they are for |
-| `src/worker` | Job loop and sweeps, migrations, demo data, demo shop |
-| `migrations` | Numbered SQL, applied in order on start |
+| `web/src/app/(app)` | Signed-in pages. `page.tsx` loads data, `view.tsx` is the client part |
+| `web/src/app/(auth)` | Sign-in, codes, invites, password links, shared screens |
+| `web/src/app/actions` | Server actions, one file per area |
+| `web/src/app/api` | Meta webhook, `/api/v1`, live updates, files, exports, health |
+| `web/src/components` | Shared UI. `ui.tsx` has `Form`, `Modal`, `ModalButton`, `RunButton`, `PickThen` |
+| `web/src/lib` | The engine. Most files open with a comment that says what they are for |
+| `web/src/worker` | Job loop and sweeps, migrations, demo data, demo shop |
+| `web/migrations` | Numbered SQL, applied in order on start |
+| `mobile/lib` | The phone app: `screens`, `widgets`, `session` (sign-in and shared state), `live` (updates), `push` (alerts), `api`, `models` |
+| `mobile/brands` | One folder per brand: name, icon, colours, server, Firebase |
 | `scripts` | Setup, upgrade, backup, restore, restore drill, tests |
-| `tests` | `unit`, `flow` (the engine), `actions` (every server action), `routes` (every API address, and misuse by strangers), `chaos` (random steps), `fakes` |
+| `web/tests` | `unit`, `flow` (the engine), `actions` (every server action), `routes` (every API address, and misuse by strangers), `chaos` (random steps), `fakes` |
 | `docs` | Product plan, roadmap, API, tools, images |
 
 ### The engine, by topic
@@ -82,10 +90,12 @@ Meta → webhook (signature check, saved to the queue) → worker → contact, c
 
 ## Making changes
 
-- **Migration:** add the next number, and load it in the `before` block of `tests/flow.test.ts`. Never edit one that has shipped. It must work on a database full of data.
-- **Server action:** use `act()`, throw `UserError` for anything the person can fix, and cover it in `tests/actions.test.ts`. The suite fails if an action is missing. Add it to the "another client" and "agent can't use an admin's buttons" lists where they apply.
-- **API route:** cover it in `tests/routes.test.ts`, which fails if one is missing. Read bodies from outside with `readBody`, and send files with `FILE_HEADERS` and `safeType`.
-- **AI model:** edit `src/lib/models.ts` with score, price and the date checked. A model must support tools and structured answers.
+- **Migration:** add the next number, and load it in the `before` block of `web/tests/flow.test.ts`. Never edit one that has shipped. It must work on a database full of data.
+- **Server action:** use `act()`, throw `UserError` for anything the person can fix, and cover it in `web/tests/actions.test.ts`. The suite fails if an action is missing. Add it to the "another client" and "agent can't use an admin's buttons" lists where they apply.
+- **Phone app address** (`web/src/app/api/app`): wrap it in `appRoute`, call the same server action as the website, name the fields it returns one by one, and add it to the `APP` list in the route tests. Phones update late, so only add fields, and never change what an old one means.
+- **Phone app colours and settings:** they come from `mobile/brands/*/brand.json` through `tool/brand.dart`. Never write a colour in a screen. Real brands' folders stay out of Git.
+- **API route:** cover it in `web/tests/routes.test.ts`, which fails if one is missing. Read bodies from outside with `readBody`, and send files with `FILE_HEADERS` and `safeType`.
+- **AI model:** edit `web/src/lib/models.ts` with score, price and the date checked. A model must support tools and structured answers.
 - **AI provider:** add an adapter in `brains.ts` and a stand-in to the tests.
 - **New secret column:** include it in the key checks of `scripts/restore.sh` and `scripts/drill.sh`.
 - **Feature people can see:** update `DOCS.md` or `SETUP.md`, and its screenshot in `docs/images` if it changed.
@@ -99,4 +109,4 @@ Meta → webhook (signature check, saved to the queue) → worker → contact, c
 
 ## Not tested for real yet
 
-Everything was checked against stand-ins. Real Meta numbers, real AI keys, a real Shopify shop, HTTPS on a domain and phone alerts still need a first run. Say so when it matters.
+Everything was checked against stand-ins. Real Meta numbers, real AI keys, a real Shopify shop, Firebase alerts, the phone app on real phones, HTTPS on a domain and phone alerts still need a first run. Say so when it matters.

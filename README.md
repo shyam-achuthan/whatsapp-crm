@@ -4,9 +4,13 @@ A self-hosted, white-label CRM for WhatsApp, built on Meta's official Cloud API.
 
 **No customer is left waiting.** If the person who looks after a customer can't answer in time, a colleague gets the chat. The reply still leaves from the same number, so the customer sees one conversation.
 
-![The inbox: Rahul covers a chat for Priya, and the customer still sees Priya's number](docs/images/inbox.webp)
+**[What it does](DOCS.md)** · **[Set it up](SETUP.md)** · **[Phone app](mobile/README.md)** · [API](docs/API.md) · [Connect your own tools](docs/TOOLS.md)
 
-**[What it does](DOCS.md)** · **[Set it up](SETUP.md)** · [API](docs/API.md) · [Connect your own tools](docs/TOOLS.md)
+**[▶ Watch: every feature explained](https://www.youtube.com/watch?v=R_HJxO9OuxM)**
+
+[![Watch the video: every feature explained](https://img.youtube.com/vi/R_HJxO9OuxM/maxresdefault.jpg)](https://www.youtube.com/watch?v=R_HJxO9OuxM)
+
+![The inbox: Rahul covers a chat for Priya, and the customer still sees Priya's number](docs/images/inbox.webp)
 
 ## Try it in a few minutes
 
@@ -57,7 +61,31 @@ See which brand needs attention, set AI limits, share monthly reports, and add a
 
 ![All brands, with setup progress, late chats and usage](docs/images/brands.webp)
 
-### It works on a phone
+### An app for the people who answer
+
+An app for Android and iPhone, made for agents. It opens on what matters today: who is waiting, follow-ups, visits and notes from the team lead.
+
+<p>
+  <img src="docs/images/app-today.webp" width="31%" alt="The app's first page: two customers waiting, a visit and a follow-up">
+  <img src="docs/images/app-chats.webp" width="31%" alt="Chats in the app, most urgent first, with the time left to reply">
+  <img src="docs/images/app-chat.webp" width="31%" alt="A chat in the app, with a private note from a colleague">
+</p>
+
+- **Live chats.** New messages, read ticks and notes appear by themselves while the app is open.
+- **Alerts when it's closed**, for new messages, chats handed over and replies due soon. Tap one to open the chat.
+- **Everything needed to answer:** photos, files, voice notes, saved replies, templates, private notes, and a summary with a suggested reply.
+- **Everything around it:** hand over, promise an answer, send later, set a reminder, book a visit, move a deal, and call the customer.
+- **"Next customer"** always opens the most urgent chat.
+
+<p>
+  <img src="docs/images/app-handover.webp" width="31%" alt="Handing a chat to a colleague, just to cover or for good">
+  <img src="docs/images/app-customer.webp" width="31%" alt="A customer's details, deals and visits">
+  <img src="docs/images/app-brand-dark.webp" width="31%" alt="The same app built for another brand, on a phone in dark mode">
+</p>
+
+**Your name, icon and colours.** One small file decides them when you build the app, so each company or brand can have its own. [Build it](mobile/README.md) · [More](DOCS.md#phone-app)
+
+### The website works on a phone too
 
 <p>
   <img src="docs/images/phone-inbox.webp" width="31%" alt="Inbox on a phone">
@@ -71,7 +99,7 @@ The people, brands and numbers in these pictures are made up.
 
 ## How it's built
 
-Next.js 16, Postgres 17 and Docker Compose. No Redis or other services.
+Next.js 16, Postgres 17 and Docker Compose. No Redis or other services. The phone app is Flutter.
 
 ```
 Meta → webhook → queue in Postgres → worker → contact, chat and deal
@@ -80,18 +108,22 @@ Meta → webhook → queue in Postgres → worker → contact, chat and deal
 ```
 
 ```
-src/app          pages, server actions, API routes
-src/lib          the engine: inbound, outbound, clock, routing, ai, tools, bookings, broadcasts, queue
-src/worker       background worker, migrations, demo data, demo shop
-migrations       SQL, applied in order on start
-tests            unit, engine, every server action and API address, and random-step tests
+web/src/app      pages, server actions, API routes
+web/src/lib      the engine: inbound, outbound, clock, routing, ai, tools, bookings, broadcasts, queue
+web/src/worker   background worker, migrations, demo data, demo shop
+web/migrations   SQL, applied in order on start
+web/tests        unit, engine, every server action and API address, and random-step tests
+mobile           the agent app for Android and iPhone, in Flutter
+scripts          setup, upgrade, backup and restore
+docs             API, tools, product plan, pictures
 ```
 
-To work on it you need Node 22.12 or later. `npm test` runs every check against a throwaway Postgres and a fake Meta server. [CLAUDE.md](CLAUDE.md) is the project guide: structure, rules and conventions. The [product plan](docs/PRD.md) and [roadmap](docs/ROADMAP.md) explain why it works the way it does.
+To work on it you need Node 22.12 or later. In `web`, `npm test` runs every check against a throwaway Postgres and a fake Meta server. [CLAUDE.md](CLAUDE.md) is the project guide: structure, rules and conventions. The [product plan](docs/PRD.md) and [roadmap](docs/ROADMAP.md) explain why it works the way it does.
 
 ## Before you rely on it
 
 - It has been tested against stand-ins for Meta, the AI providers and Shopify, not yet with real accounts. Try each connection with a test number first.
+- The phone app was tested on an Android emulator. The iPhone app builds, but hasn't been run through yet. Alerts for a closed app need your own Firebase project, and an Apple Developer account for iPhones. They haven't been tried on real phones yet.
 - WhatsApp allows free-form replies for 24 hours after the customer's last message. After that, only an approved template.
 - The software costs nothing to download, but running it does: hosting, Meta's charges for template messages, and AI usage.
 

@@ -13,6 +13,7 @@ Fixes go to `main`. There are no separate older versions, so update with `./scri
 - Set `SEED_DEMO=false`, and leave `COMPOSE_PROFILES` and `PRIVATE_TOOL_HOSTS` empty in production.
 - Keep `.env` private. `APP_KEY` opens every saved token, so store a copy apart from the backups. Backups aren't encrypted.
 - Turn on sign-in codes, and require them for admins under **Settings → Access**.
+- `FCM_SERVICE_ACCOUNT` can send alerts to every phone. Treat it like `APP_KEY`.
 - Mark a connected tool as safe for the AI only if it can't change anything and checks the phone number it is given.
 
 ## What the app does
@@ -21,6 +22,7 @@ Fixes go to `main`. There are no separate older versions, so update with `./scri
 - Passwords are hashed with scrypt, saved tokens are encrypted with AES-256-GCM, and session and API keys are stored only as hashes.
 - WhatsApp and Shopify notices must carry a valid signature. Requests that are too large are cut off.
 - Webhooks and tools can't reach private addresses unless whoever runs the install allows a host by name.
+- The phone app keeps its sign-in in the phone's secure storage and saves no chats. Its addresses ignore browser cookies, so another website can't use them.
 - Pages run only the app's own scripts, and customers' files can never run as a page.
 
 The project has had an internal review, not an independent audit.

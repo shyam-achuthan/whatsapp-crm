@@ -109,6 +109,8 @@ Every brand uses the same callback URL. Messages are routed by phone number and 
 
 ![An agent's dashboard](docs/images/dashboard-agent.webp)
 
+On a phone, use the [agent app](DOCS.md#phone-app). Enter the address of your CRM and sign in as usual.
+
 ### If you run the team
 
 - **Every morning:** look at **Needs you now** on the dashboard, and **Needs a next step** in the pipeline.
@@ -192,6 +194,7 @@ Disk use over a year: old images can go with `docker image prune`, and replaced 
 | "The background worker isn't running" | `docker compose up -d worker`, then look at its logs |
 | You can only send a template | The customer last wrote over 24 hours ago. This is WhatsApp's rule. Choose **Reply window closing** in the inbox to catch chats before that |
 | The AI hands over too often | Add the missing answers under **AI replies**, or choose a more capable model |
-| No phone alerts | They need HTTPS. On an iPhone, open the app from the home screen |
+| No alerts in the phone app | **Settings** in the app says what is missing. See [alerts while the app is closed](mobile/README.md#alerts-while-the-app-is-closed) |
+| No phone alerts from the website | They need HTTPS. On an iPhone, open the app from the home screen |
 | Voice notes don't record | The microphone needs HTTPS too |
 | Someone lost their sign-in codes | Send them a password link from **Settings → Team**. It also turns their codes off |

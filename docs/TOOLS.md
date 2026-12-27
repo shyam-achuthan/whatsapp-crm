@@ -52,7 +52,7 @@ createServer(async (req, res) => {
 }).listen(8080);
 ```
 
-The demo shop in `src/worker/demo-shop.ts` is a fuller example.
+The demo shop in `web/src/worker/demo-shop.ts` is a fuller example.
 
 What makes a tool work well:
 
