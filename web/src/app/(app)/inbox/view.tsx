@@ -27,18 +27,14 @@ import { BulkBar } from "./bulk";
 import { LookUp } from "./lookup";
 import { CloseNext, NextChat } from "./next";
 import { keyFor, Shortcuts } from "@/components/keys";
+import type { Ev, LaterRow, Msg, OpenChat, OpenDeal, Row } from "@/lib/inbox";
 
-interface OpenDeal { id: string; title: string; value: string; stage: string; kind: string; due: string | null; whose: string | null }
-export interface Row { id: string; status: string; preview: string; unread: number; needs_human: boolean; promised: boolean; ai_on: boolean; last_message_at: Date; last_inbound_at: Date | null; name: string; username: string | null; wa_id: string | null; assignee: string | null; mine: boolean; owner: string | null; number: string; human: boolean; waiting_since: Date | null; target_at: Date | null; escalated_at: Date | null; hit: string | null; said: string | null; /** The broadcast they are answering. */ cast: string | null }
-export interface Ev { id: string; kind: string; note: string; at: Date; from: string | null; to: string | null; by: string | null }
-type Msg = Message & { author: string | null; behalf: string | null };
-export interface LaterRow { id: string; body: string; send_at: Date; status: string; problem: string | null; template: string | null; variables: string[]; author: string | null }
 interface Quick { id: string; shortcut: string; body: string; /** Its name, when it comes with one. */ file: string | null }
 interface Props { /** Too many searches by number. */ paused?: boolean;
   reasons: string[];
   desk: boolean;
   admin: boolean; canBook: boolean; canRemind: boolean; missing: boolean;
-  size: number; moreRows: boolean; rows: Row[]; open: { conv: Conversation; clock: { zone: string; guess: boolean } | null; contact: Contact; messages: Msg[]; events: Ev[]; others: { id: string; label: string; waiting: boolean }[]; kin: { id: string; name: string; waiting: Date | null; said: Date | null; by: string | null }[]; deals: OpenDeal[]; later: LaterRow[]; bookings: { id: string; title: string; kind: string; status: string; at: Date | null; user_id: string | null }[]; more: boolean; newer: boolean; mark: string | null; reason: string | null; repeats: { reason: string; n: number }[] } | null;
+  size: number; moreRows: boolean; rows: Row[]; open: OpenChat | null;
   filter: string; q: string; me: string; groups: { id: string; name: string }[]; numbers: PhoneLine[]; tools: Tool[]; team: { id: string; name: string; available: boolean; online: boolean }[]; templates: Template[]; quick: Quick[]; simulator: boolean; aiGlobal: boolean; currency: string;
 }
 const FILTERS = [["open", "Open"], ["waiting", "Needs a person"], ["mine", "Mine"], ["late", "Late"], ["closing", "Reply window closing"], ["casts", "Broadcast replies"], ["unassigned", "Unassigned"], ["failed", "Not delivered"], ["closed", "Closed"]];

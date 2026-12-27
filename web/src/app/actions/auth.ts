@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { guard, str, uuid, type Result } from "@/lib/action";
-import { askCode, cameFrom, dropHalf, endSession, halfway, getUser, knownHere, sessionHash, startSession, switchWorkspace, workspacesFor } from "@/lib/auth";
+import { askCode, cameFrom, dropHalf, endSession, halfway, getUser, knownHere, note, sessionHash, startSession, switchWorkspace, workspacesFor } from "@/lib/auth";
 import { hashPassword, sha256 } from "@/lib/crypto";
 import { sql } from "@/lib/db";
 import { beginCodes, checkCode, clearCodes, confirmCodes, renewSpare } from "@/lib/codes";
@@ -18,7 +18,6 @@ export async function login(_: Result, f: FormData) {
     await enter(id, /^[0-9a-f-]{36}$/.test(ws) ? ws : null, "/dashboard");
   });
 }
-const note = (userId: string, kind: string, detail = "") => sql`insert into access_log (workspace_id, user_id, user_name, kind, detail) select m.workspace_id, u.id, u.name, ${kind}, ${detail} from memberships m join users u on u.id = m.user_id where m.user_id = ${userId}`;
 /** Every way in with a password ends here, so none of them can skip the code. */
 async function enter(id: string, ws: string | null, to: string) {
   const [u] = await sql`select totp_at from users where id = ${id}`;

@@ -18,8 +18,21 @@ export interface Ctx { user: User; ws: Workspace; role: Role; leads: string[]; /
 /** The sidebar and branding live in a cached layout, so drop it whenever the person or brand changes. */
 const freshLayout = () => revalidatePath("/", "layout");
 
+/** The phone app has no cookies. It sends the same kind of session in a header, which another website can't make a browser do. */
+const bearer = async () => /^Bearer ([\w-]{20,100})$/.exec((await headers()).get("authorization") ?? "")?.[1];
+const sessionToken = async () => (await bearer()) ?? (await cookies()).get(COOKIE)?.value ?? "";
+/** Signs the phone app in. Returns what it has to send from now on. */
+export async function startApp(userId: string, workspaceId: string | null, device: string) {
+  const t = token();
+  await sql`delete from sessions where expires_at < now()`;
+  await sql`insert into sessions (token_hash, user_id, workspace_id, device, expires_at) values (${sha256(t)}, ${userId}, ${workspaceId}, ${device}, now() + ${DAYS} * interval '1 day')`;
+  return { token: t, known: knownMark((await sql`select email from users where id = ${userId}`)[0].email) };
+}
+/** An app that is used stays signed in. One left in a drawer for a month doesn't. */
+export const extendApp = async () => sql`update sessions set expires_at = now() + ${DAYS} * interval '1 day', seen_at = now() where token_hash = ${await sessionHash()} and desk_id is null and expires_at > now() and expires_at < now() + ${DAYS - 1} * interval '1 day'`;
+
 /** On a shared screen every sign-in ends by itself. Activity keeps extending it, see /api/desk. */
-export const sessionHash = async () => sha256((await cookies()).get(COOKIE)?.value ?? "");
+export const sessionHash = async () => sha256(await sessionToken());
 export async function startSession(userId: string, workspaceId: string | null, pin = false) {
   const t = token(), desk = await currentDesk();
   await sql`delete from sessions where expires_at < now()`;
@@ -30,14 +43,17 @@ export async function startSession(userId: string, workspaceId: string | null, p
   freshLayout();
 }
 /** The password was right, but the code is still missing. Lives in a sealed cookie for ten minutes and stops working when the password changes. */
-export async function askCode(userId: string, ws: string | null, to: string) {
+export async function sealHalf(userId: string, ws: string | null, to: string) {
   const [u] = await sql`select password_hash from users where id = ${userId}`;
-  (await cookies()).set(HALF, encrypt(JSON.stringify({ id: userId, ws, to, pw: sha256(u.password_hash), until: Date.now() + 600_000 })), { httpOnly: true, sameSite: "lax", secure: (await headers()).get("x-forwarded-proto") === "https", path: "/", maxAge: 600 });
+  return encrypt(JSON.stringify({ id: userId, ws, to, pw: sha256(u.password_hash), until: Date.now() + 600_000 }));
+}
+export async function askCode(userId: string, ws: string | null, to: string) {
+  (await cookies()).set(HALF, await sealHalf(userId, ws, to), { httpOnly: true, sameSite: "lax", secure: (await headers()).get("x-forwarded-proto") === "https", path: "/", maxAge: 600 });
   redirect("/login/code");
 }
-export async function halfway(): Promise<{ id: string; ws: string | null; to: string; name: string } | null> {
+export async function halfway(sealed?: string): Promise<{ id: string; ws: string | null; to: string; name: string } | null> {
   try {
-    const h = JSON.parse(decrypt((await cookies()).get(HALF)?.value ?? ""));
+    const h = JSON.parse(decrypt(sealed ?? (await cookies()).get(HALF)?.value ?? ""));
     const [u] = await sql`select name, password_hash from users where id = ${h.id}`;
     return h.until > Date.now() && u && sha256(u.password_hash) === h.pw ? { id: h.id, ws: h.ws, to: h.to, name: u.name } : null;
   } catch { return null; }
@@ -56,7 +72,7 @@ export async function touchSession() {
 }
 export async function endSession() {
   const jar = await cookies();
-  const t = jar.get(COOKIE)?.value;
+  const t = await sessionToken();
   if (t) await sql`delete from sessions where token_hash = ${sha256(t)}`;
   jar.delete(COOKIE);
   freshLayout();
@@ -65,19 +81,21 @@ export async function endSession() {
 export const cameFrom = async () => network(((await headers()).get("x-forwarded-for") ?? "").split(",").at(-1)!.trim());
 /** Marks a browser where someone signed in with their password. Strangers guessing can't use up the tries of a browser that is known. */
 const knownMark = (email: string) => hmac(process.env.APP_KEY ?? "", `known:${email}`).slice(0, 32);
-export const knownHere = async (email: string) => ((await cookies()).get(KNOWN)?.value ?? "").split(".").some((m) => safeEqual(m, knownMark(email)));
+export const knownHere = async (email: string, mark?: string) => (mark ?? (await cookies()).get(KNOWN)?.value ?? "").split(".").some((m) => safeEqual(m, knownMark(email)));
 async function remember(email: string, secure: boolean) {
   const jar = await cookies(), mark = knownMark(email), rest = (jar.get(KNOWN)?.value ?? "").split(".").filter((m) => /^[0-9a-f]{32}$/.test(m) && m !== mark);
   jar.set(KNOWN, [mark, ...rest].slice(0, 8).join("."), { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 400 * 86400 });
 }
+/** Writes a change to how someone signs in to the access record of every brand they are in. */
+export const note = (userId: string, kind: string, detail = "") => sql`insert into access_log (workspace_id, user_id, user_name, kind, detail) select m.workspace_id, u.id, u.name, ${kind}, ${detail} from memberships m join users u on u.id = m.user_id where m.user_id = ${userId}`;
 export async function switchWorkspace(workspaceId: string) {
-  const t = (await cookies()).get(COOKIE)?.value ?? "";
+  const t = await sessionToken();
   await sql`update sessions set workspace_id = ${workspaceId} where token_hash = ${sha256(t)}`;
   freshLayout();
 }
 
 export const getUser = cache(async (): Promise<(User & { workspace_id: string | null }) | null> => {
-  const t = (await cookies()).get(COOKIE)?.value;
+  const t = await sessionToken();
   if (!t) return null;
   return whoIs(sha256(t));
 });

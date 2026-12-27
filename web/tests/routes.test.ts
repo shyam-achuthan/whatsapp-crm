@@ -1,6 +1,6 @@
 /** Opens every address outside the pages: signed out, as an agent, as another brand's owner, and as someone who may. Then the ways a stranger could misuse them. */
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, createVerify, generateKeyPairSync } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { NextRequest } from "next/server";
@@ -8,7 +8,10 @@ import { choosePassword, login } from "../src/app/actions/auth";
 import { switchNumber } from "../src/app/actions/desk";
 import { sendReply } from "../src/app/actions/inbox";
 import { encrypt, hashPassword, hmac, sha256 } from "../src/lib/crypto";
+import { base32, beginCodes, codeAt, confirmCodes, stepNow } from "../src/lib/codes";
 import { sql } from "../src/lib/db";
+import { fcmAccount, sendApp } from "../src/lib/fcm";
+import { pushAlert } from "../src/lib/push";
 import { saveFile } from "../src/lib/storage";
 import { network } from "../src/lib/util";
 import { applyKit } from "../src/lib/verticals";
@@ -129,6 +132,104 @@ test("moving to another number never takes a colleague's chat", async () => {
 });
 test("pages only run the app's own scripts", () => {
   const go = () => proxy(new NextRequest("http://localhost:3200/login")).headers.get("content-security-policy")!, p = go(); assert.match(p, /script-src 'self' 'nonce-[\w+/=]{20,}' 'strict-dynamic';/); assert.ok(!/script-src[^;]*unsafe/.test(p)); assert.match(p, /frame-ancestors 'none'/); assert.notEqual(p, go(), "a new code each time");
+});
+/** Calls an address the way the phone app does: a token in a header, no cookies. */
+async function phone(path: string, token: string | null, o: { params?: Record<string, string>; method?: string; body?: unknown; form?: FormData; query?: string; signal?: AbortSignal } = {}) {
+  jar.clear(); if (token) head.set("authorization", `Bearer ${token}`); else head.delete("authorization");
+  try {
+    return await open(path, o.params ?? {}, { method: o.method ?? (o.body !== undefined || o.form ? "POST" : "GET"), headers: { ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(o.form ? { body: o.form } : o.body !== undefined ? { body: JSON.stringify(o.body) } : {}), query: o.query, ...(o.signal ? { signal: o.signal } : {}) });
+  } finally { if (path !== "events") head.delete("authorization"); }
+}
+const enter = async (email: string) => (await (await phone("app/login", null, { body: { email, password: PW, device: "Test phone" } })).json()) as { token: string; known: string };
+const APP: [string, string, Record<string, string>?][] = [["app/me", "GET"], ["app/chats", "GET"], ["app/chats/[id]", "GET", { id: "chat" }], ["app/chats/[id]/reply", "POST", { id: "chat" }], ["app/chats/[id]/[act]", "POST", { id: "chat", act: "close" }], ["app/next", "GET"], ["app/available", "POST"], ["app/brands", "POST"], ["app/devices", "POST"], ["app/devices", "DELETE"], ["app/devices/test", "POST"], ["app/logout", "POST"], ["app/today", "GET"], ["app/contacts", "GET"], ["app/contacts", "POST"], ["app/contacts/[id]", "POST", { id: "chat" }], ["app/contacts/[id]/chat", "POST", { id: "chat" }], ["app/deals/[id]/[act]", "POST", { id: "chat", act: "move" }], ["app/bookings/[id]/[act]", "POST", { id: "chat", act: "done" }], ["app/notes/[id]", "POST", { id: "chat" }]];
+
+test("the phone app: nothing without its own token, and a browser cookie doesn't count", async () => {
+  for (const [path, method, params] of APP) {
+    const p = Object.fromEntries(Object.entries(params ?? {}).map(([k, v]) => [k, v === "chat" ? a.chat : v]));
+    for (const t of [null, "x".repeat(43)]) assert.equal((await phone(path, t, { method, params: p })).status, 401, `${path} with ${t}`);
+    await as(a.priya, a.ws); assert.equal((await open(path, p, { method })).status, 401, `${path} with a cookie`);
+  }
+  const brand = await (await phone("app/brand", null)).json(); assert.deepEqual(Object.keys(brand), ["name", "color", "logo"]);
+});
+test("the phone app: signing in, wrong passwords, codes and signing out", async () => {
+  await sql`delete from login_attempts`; const wrong = await phone("app/login", null, { body: { email: "priya@alpha.example", password: "nope" } }); assert.equal(wrong.status, 422); assert.match((await wrong.json()).error, /incorrect/);
+  assert.equal((await phone("app/login", null, { body: { email: 5 } })).status, 400); assert.equal((await phone("app/login", null, { body: { email: "x", password: "y".repeat(300_000) } })).status, 422);
+  const s = await enter(" Priya@Alpha.example "); assert.ok(s.token.length > 30); const me = await (await phone("app/me", s.token)).json(); assert.equal(me.user.name, "priya alpha"); assert.equal(me.brand.name, "alpha"); assert.equal(me.admin, false); assert.equal(me.push, false); assert.ok(me.team.some((t: any) => t.id === a.rahul)); assert.ok(!JSON.stringify(me).match(/_enc|verify_token|password/));
+  // Strangers guessing can't lock out a phone that signed in before.
+  await sql`insert into login_attempts (key) select 'all:priya@alpha.example' from generate_series(1, 100)`; assert.match((await (await phone("app/login", null, { body: { email: "priya@alpha.example", password: PW } })).json()).error, /Too many/);
+  assert.ok((await (await phone("app/login", null, { body: { email: "priya@alpha.example", password: PW, known: s.known } })).json()).token); await sql`delete from login_attempts`;
+  // With sign-in codes the password alone gives no token.
+  const { secret } = await beginCodes(a.rahul), key = await one(sql`select totp_enc from users where id = ${a.rahul}`); assert.ok(secret.length === 32 && base32(Buffer.from("a")).length); const bytes = Buffer.from((await import("../src/lib/crypto")).decrypt(key.totp_enc), "hex");
+  const spare = await confirmCodes(a.rahul, codeAt(bytes, stepNow())), half = (await enter("rahul@alpha.example")) as any; assert.equal(half.token, undefined); assert.ok(half.step); assert.ok(!half.step.includes(a.rahul));
+  assert.match((await (await phone("app/login/code", null, { body: { step: half.step, code: "abcde-abcde" } })).json()).error, /isn't right/); assert.equal((await phone("app/login/code", null, { body: { step: "made up", code: spare[0] } })).status, 401);
+  assert.ok((await (await phone("app/login/code", null, { body: { step: half.step, code: spare[0] } })).json()).token); await sql`update users set totp_at = null, totp_enc = null, spare_codes = '{}' where id = ${a.rahul}`;
+  // Using the app keeps it signed in. Signing out ends it at once.
+  await sql`update sessions set expires_at = now() + interval '2 days' where token_hash = ${sha256(s.token)}`; await phone("app/me", s.token); assert.ok((await one(sql`select expires_at > now() + interval '29 days' as long from sessions where token_hash = ${sha256(s.token)}`)).long);
+  assert.equal((await phone("app/logout", s.token, { method: "POST" })).status, 200); assert.equal((await phone("app/me", s.token)).status, 401);
+});
+test("the phone app: the inbox, one chat, and never another brand's or a hidden one", async () => {
+  const mine = await enter("priya@alpha.example"), theirs = await enter("boss@beta.example"), rahul = await enter("rahul@alpha.example"), chat = { id: a.chat };
+  const list = await (await phone("app/chats", mine.token)).json(); assert.ok(list.chats.some((c: any) => c.id === a.chat)); assert.ok(!JSON.stringify(await (await phone("app/chats", theirs.token)).json()).includes(a.chat)); assert.equal((await (await phone("app/chats", mine.token, { query: "?q=secret" })).json()).chats.length, 1);
+  const one1 = await (await phone("app/chats/[id]", mine.token, { params: chat })).json(); assert.equal(one1.contact.name, "Customer of alpha"); assert.equal(one1.chat.can_type, true); assert.ok(one1.messages.some((m: any) => m.body === "secret words" && m.file)); assert.ok(!/media_file|wa_message_id|wa_user_id/.test(JSON.stringify(one1)));
+  assert.equal((await phone("app/chats/[id]", theirs.token, { params: chat })).status, 404); assert.equal((await phone("app/chats/[id]", mine.token, { params: { id: "../me" } })).status, 404);
+  for (const act of ["read", "close", "reopen", "no-reply", "needs-reply", "handover", "template", "ai", "call", "reason", "other-number", "catch-up"]) { const r = await phone("app/chats/[id]/[act]", theirs.token, { params: { ...chat, act }, body: { to: `user:${b.priya}`, result: "talked", on: true } }); assert.notEqual(r.status, 200, act); }
+  await sql`update workspaces set visibility = 'own', mask_numbers = true where id = ${a.ws}`; assert.equal((await phone("app/chats/[id]", rahul.token, { params: chat })).status, 404, "a colleague's private chat"); assert.ok(!(await (await phone("app/chats", rahul.token)).text()).includes(a.chat));
+  assert.match((await (await phone("app/chats/[id]", mine.token, { params: chat })).json()).contact.phone, /•/, "hidden numbers stay hidden"); await sql`update workspaces set visibility = 'all', mask_numbers = false where id = ${a.ws}`;
+  assert.equal((await phone("app/brands", mine.token, { body: { id: b.ws } })).status, 404); assert.equal((await phone("app/brands", mine.token, { body: { id: a.ws } })).status, 200);
+  assert.equal((await open("media/[id]", { id: a.photo })).status, 401); head.set("authorization", `Bearer ${mine.token}`); assert.equal((await open("media/[id]", { id: a.photo })).status, 200, "photos open with the same token"); head.delete("authorization");
+});
+test("the phone app: replying, files, notes, hand-over and the buttons", async () => {
+  const { token } = await enter("priya@alpha.example"), chat = { id: a.chat }, send = (o: Record<string, string | File>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return phone("app/chats/[id]/reply", token, { params: chat, form: f }); };
+  await sql`update conversations set last_inbound_at = now(), status = 'open', waiting_since = now(), target_at = now() + interval '5 minutes', needs_human = true where id = ${a.chat}`;
+  const count = async (body: string) => (await sql`select 1 from messages where conversation_id = ${a.chat} and body = ${body}`).length;
+  assert.equal((await send({ body: "From my phone", key: "k1", conversation: b.chat })).status, 200, "the address decides the chat, not the form"); assert.equal((await (await send({ body: "From my phone", key: "k1" })).json()).ok, "That was already sent"); assert.equal(await count("From my phone"), 1);
+  assert.equal((await send({ body: "", key: "k2", file: new File([new Uint8Array(9)], "photo.jpg", { type: "image/jpeg" }) })).status, 200); assert.equal((await one(sql`select kind from messages where media_name = 'photo.jpg'`)).kind, "image");
+  assert.equal((await send({ body: "Only for us", note: "1" })).status, 200); assert.equal((await one(sql`select direction from messages where body = 'Only for us'`)).direction, "note");
+  assert.equal((await phone("app/chats/[id]/reply", token, { params: chat, body: { body: "x" } })).status, 415); assert.equal((await send({ body: "big", file: new File([new Uint8Array(17 * 1024 * 1024 + 10)], "a.pdf") })).status, 413);
+  await sql`update conversations set last_inbound_at = now() - interval '25 hours' where id = ${a.chat}`; assert.equal((await send({ body: "Too late" })).status, 422, "WhatsApp's 24-hour rule holds here too"); assert.equal(await count("Too late"), 0); await sql`update conversations set last_inbound_at = now() where id = ${a.chat}`;
+  const act = async (name: string, body: object = {}) => { const r = await phone("app/chats/[id]/[act]", token, { params: { ...chat, act: name }, body }); return { status: r.status, ...(await r.json()) }; }, now = () => one(sql`select status, assignee_id, ai_on from conversations where id = ${a.chat}`);
+  assert.equal((await act("close")).status, 200); assert.equal((await now()).status, "closed"); assert.equal((await act("reopen")).status, 200); assert.equal((await act("ai", { on: true })).status, 200); assert.equal((await now()).ai_on, true);
+  assert.equal((await act("handover", { to: `user:${a.rahul}`, note: "Knows Hindi", mode: "transfer" })).status, 200); assert.equal((await now()).assignee_id, a.rahul); assert.equal((await act("handover", { to: `user:${b.priya}` })).status, 422, "not to another brand's person");
+  for (const bad of ["constructor", "toString", "delete"]) assert.equal((await act(bad)).status, 404); assert.equal((await phone("app/available", token, { body: { on: true } })).status, 200); assert.equal((await phone("app/next", token)).status, 200);
+});
+test("the phone app: today, customers, deals and visits, each only for people of this brand", async () => {
+  const mine = await enter("priya@alpha.example"), theirs = await enter("boss@beta.example"), chat = { id: a.chat }, { contact_id: who } = await one(sql`select contact_id from conversations where id = ${a.chat}`);
+  const go = async (path: string, params: Record<string, string>, body: object = {}, token = mine.token) => { const r = await phone(path, token, { params, body }); return { status: r.status, ...(await r.json()) }; };
+  const today = () => phone("app/today", mine.token).then((r) => r.json()), day = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), next = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+  assert.equal((await go("app/chats/[id]/[act]", { ...chat, act: "remind" }, { on: next, note: "Send the offer" })).status, 200); assert.equal((await go("app/chats/[id]/[act]", { ...chat, act: "remind" }, { on: day, note: "Other" })).data.has.note, "Send the offer", "asks before replacing a date"); assert.equal((await go("app/chats/[id]/[act]", { ...chat, act: "remind" }, { on: "soon" })).status, 422);
+  const deal = await one(sql`select id, stage_id from deals where contact_id = ${who} and follow_up_on is not null`); await sql`update deals set follow_up_on = current_date - 1, owner_id = ${a.priya} where id = ${deal.id}`; assert.ok((await today()).follow.some((f: any) => f.id === deal.id && f.late && f.contact === who));
+  const at = new Date(Date.now() + 36e5).toISOString(), visit = { title: "Site visit", at, user: a.priya, key: "v1" }; assert.equal((await go("app/chats/[id]/[act]", { ...chat, act: "visit" }, visit)).ok.slice(0, 6), "Booked"); await go("app/chats/[id]/[act]", { ...chat, act: "visit" }, visit); const booked = await sql`select id from bookings where contact_id = ${who} and title = 'Site visit'`; assert.equal(booked.length, 1, "pressed twice, booked once");
+  assert.equal((await go("app/chats/[id]/[act]", { ...chat, act: "visit" }, { ...visit, user: b.priya, key: "v2" })).status, 422, "nobody from another brand"); assert.equal((await go("app/bookings/[id]/[act]", { id: booked[0].id, act: "done" }, {}, theirs.token)).status, 422); assert.equal((await go("app/bookings/[id]/[act]", { id: booked[0].id, act: "done" })).status, 200);
+  const stages = (await (await phone("app/me", mine.token)).json()).brand.stages, won = stages.find((s: any) => s.kind === "won").id, lost = stages.find((s: any) => s.kind === "lost").id;
+  assert.equal((await go("app/deals/[id]/[act]", { id: deal.id, act: "move" }, { stage: deal.stage_id }, theirs.token)).status, 422); assert.equal((await go("app/deals/[id]/[act]", { id: deal.id, act: "move" }, { stage: won })).status, 422, "a win needs a value"); assert.equal((await go("app/deals/[id]/[act]", { id: deal.id, act: "close" }, { stage: lost })).status, 422, "a loss needs a reason");
+  assert.equal((await go("app/deals/[id]/[act]", { id: deal.id, act: "followed-up" })).status, 200); assert.equal((await go("app/deals/[id]/[act]", { id: deal.id, act: "close" }, { stage: won, value: 500 })).ok, "Deal won"); for (const p of ["app/deals/[id]/[act]", "app/bookings/[id]/[act]"]) assert.equal((await go(p, { id: deal.id, act: "constructor" })).status, 404);
+  const list = await (await phone("app/contacts", mine.token, { query: "?q=Customer" })).json(); assert.ok(list.contacts.some((c: any) => c.id === who)); assert.ok(!(await (await phone("app/contacts", theirs.token)).text()).includes(who));
+  const c = await one(sql`select name, coalesce(email, '') as email, coalesce(company, '') as company, notes, array_to_string(tags, ', ') as tags, opt_in, wa_id from contacts where id = ${who}`), { wa_id, ...was } = c;
+  await sql`update contacts set notes = 'From a colleague' where id = ${who}`; assert.equal((await go("app/contacts/[id]", { id: who }, { ...was, company: "Acme", was })).status, 200); const saved = await one(sql`select company, notes, wa_id from contacts where id = ${who}`); assert.deepEqual({ ...saved }, { company: "Acme", notes: "From a colleague", wa_id }, "only what changed is saved");
+  assert.equal((await go("app/contacts/[id]", { id: who }, { ...was, was }, theirs.token)).status, 422); assert.equal((await go("app/contacts/[id]", { id: who }, { name: "x" })).status, 400);
+  assert.equal((await go("app/contacts/[id]/chat", { id: who })).data, a.chat); assert.equal((await go("app/contacts/[id]/chat", { id: who }, {}, theirs.token)).status, 422);
+  assert.equal((await go("app/contacts", {}, { name: "New one", phone: "+91 98765 00001" })).ok, "Contact added"); assert.equal((await go("app/contacts", {}, { name: "No number" })).status, 422);
+  await sql`insert into coaching_notes (workspace_id, user_id, author_id, body) values (${a.ws}, ${a.priya}, ${a.rahul}, 'Well done')`; const [note] = (await today()).notes; assert.equal(note.body, "Well done"); await go("app/notes/[id]", { id: note.id }, {}, theirs.token); assert.equal((await today()).notes.length, 1); await go("app/notes/[id]", { id: note.id }); assert.equal((await today()).notes.length, 0);
+});
+test("the phone app: live updates use the same token, and stop when the sign-in ends", async () => {
+  const s = await enter("priya@alpha.example"), stop = new AbortController(), r = await phone("events", s.token, { signal: stop.signal }); assert.equal(r.status, 200); const from = r.body!.getReader(), read = async () => new TextDecoder().decode((await from.read()).value); assert.match(await read(), /beat/);
+  await sql.notify("crm", JSON.stringify({ w: a.ws, c: a.chat, u: [a.priya], m: "Riya is waiting for you" })); const heard = await read(); assert.match(heard, new RegExp(a.chat)); assert.match(heard, /waiting for you/); stop.abort(); head.delete("authorization");
+});
+test("the phone app: alerts go to the phone that is signed in, and to no other", async () => {
+  const s = await enter("priya@alpha.example"), addr = `phone-address-${"x".repeat(40)}`, left = async () => (await sql`select 1 from push_devices where kind = 'app'`).length;
+  assert.equal((await phone("app/devices", s.token, { body: { token: "http://evil.example/?a" } })).status, 400); assert.equal((await phone("app/devices", s.token, { body: { token: addr, label: "Pixel" } })).status, 200); assert.equal((await phone("app/devices", s.token, { body: { token: `${addr}2`, label: "Pixel" } })).status, 200); assert.equal(await left(), 1, "one address for each phone");
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 }), key = { project_id: "my-crm", client_email: "x@my-crm.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) };
+  for (const bad of ["nonsense", JSON.stringify({ ...key, project_id: "../x" }), JSON.stringify({ ...key, client_email: "me@evil.example" })]) assert.throws(() => fcmAccount(bad)); assert.equal(fcmAccount(""), null);
+  process.env.FCM_SERVICE_ACCOUNT = Buffer.from(JSON.stringify(key)).toString("base64");
+  const calls: { url: string; body: any }[] = []; let answer = 200;
+  const google = (async (url: string, o: any) => { if (url.includes("oauth2")) { const [h, p, sig] = o.body.get("assertion").split("."); assert.ok(createVerify("RSA-SHA256").update(`${h}.${p}`).verify(publicKey, sig, "base64url")); return Response.json({ access_token: "pass", expires_in: 3600 }); } assert.equal(o.headers.authorization, "Bearer pass"); calls.push({ url, body: JSON.parse(o.body) }); return answer === 200 ? Response.json({}) : Response.json({ error: { status: "UNREGISTERED" } }, { status: answer }); }) as typeof fetch;
+  const alert = { workspaceId: a.ws, conversationId: a.chat, users: [a.priya], text: "Riya: my order is late" }, go = (p: any = alert) => pushAlert(p, async () => {}, (t, m) => sendApp(t, m, google));
+  assert.equal(await go(), 1); const m = calls[0].body.message; assert.match(calls[0].url, /projects\/my-crm\/messages:send$/); assert.equal(m.token, `${addr}2`); assert.deepEqual(m.data, { ws: a.ws, chat: a.chat }); assert.equal(m.notification.body, "A customer needs you", "the customer's words stay private unless the brand allows them"); assert.equal(m.android.priority, "HIGH"); assert.equal(m.apns.headers["apns-priority"], "10");
+  assert.equal(await go({ ...alert, users: [a.rahul] }), 0); assert.equal(await go({ ...alert, workspaceId: b.ws }), 0, "not for a brand they aren't in");
+  await sql`update sessions set expires_at = now() - interval '1 minute' where token_hash = ${sha256(s.token)}`; assert.equal(await go(), 0, "nothing after the sign-in ran out"); await sql`update sessions set expires_at = now() + interval '1 day' where token_hash = ${sha256(s.token)}`;
+  answer = 404; assert.equal(await go(), 0); assert.equal(await left(), 0, "an app that was removed is forgotten"); delete process.env.FCM_SERVICE_ACCOUNT;
+  await phone("app/devices", s.token, { body: { token: addr } }); assert.equal((await phone("app/devices/test", s.token, { method: "POST" })).status, 422, "says so when Firebase isn't set up"); assert.equal((await phone("app/devices", s.token, { method: "DELETE" })).status, 200); assert.equal(await left(), 0);
+  await phone("app/devices", s.token, { body: { token: addr } }); assert.equal(await left(), 1); await phone("app/logout", s.token, { method: "POST" }); assert.equal(await left(), 0, "signing out stops the alerts");
 });
 test("no address was left out", async () => {
   const all = (await readdir("src/app/api", { recursive: true })).filter((f) => /route\.tsx?$/.test(f)).map((f) => f.replace(/\/route\.tsx?$/, "")); assert.deepEqual(all.filter((f) => !used.has(f)), ["icon/[id]/[size]"].filter((f) => all.includes(f)));
