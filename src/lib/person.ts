@@ -72,7 +72,8 @@ export async function erase(c: Viewer, id: string) {
     const also = (await tx`select wa_id from contact_ways where contact_id = ${id} and wa_id is not null`).map((w) => w.wa_id as string);
     if (p.opt_in === "opted_out") for (const n of also) await tx`insert into stops (workspace_id, phone_hash) values (${c.ws.id}, encode(sha256(convert_to(${n}, 'UTF8')), 'hex')) on conflict do nothing`;
     const marks = [id, ...chats, ...(p.wa_id ? [p.wa_id] : []), ...also];
-    await tx`delete from jobs where (status = 'failed' or (kind = 'webhook_out' and status = 'pending')) and exists (select 1 from unnest(${marks}::text[]) k where position(k in payload::text) > 0)`;
+    // Jobs of every brand share one table, and two brands can have the same customer.
+    await tx`delete from jobs where (payload->>'workspaceId' = ${c.ws.id} or payload->>'endpointId' in (select id::text from webhook_endpoints where workspace_id = ${c.ws.id}) or (kind = 'webhook_out' and payload->>'endpointId' not in (select id::text from webhook_endpoints))) and (status = 'failed' or (kind = 'webhook_out' and status = 'pending')) and exists (select 1 from unnest(${marks}::text[]) k where position(k in payload::text) > 0)`;
     // Searches typed by the team can hold their name or number.
     const typed = [p.name.trim().toLowerCase(), p.wa_id ?? "", p.wa_id?.slice(-10) ?? "", ...also, ...also.map((n) => n.slice(-10))].filter((x) => x.length >= 3);
     await tx`update access_log set detail = '' where workspace_id = ${c.ws.id} and kind = 'searched' and (lower(trim(detail)) = any(${typed}) or (length(regexp_replace(detail, '\\D', '', 'g')) >= 6 and position(regexp_replace(detail, '\\D', '', 'g') in ${p.wa_id ?? ""}) > 0))`;

@@ -59,7 +59,7 @@ export async function closeClient(id: string, typed: string) {
     if (typed.trim() !== w.brand_name.trim()) throw new UserError(`Type ${w.brand_name} exactly as shown.`);
     if ((await tx`select 1 from workspaces limit 2`).length < 2) throw new UserError("This is the only workspace here, so it can't be deleted.");
     const people = (await tx`select user_id from memberships where workspace_id = ${id}`).map((r) => r.user_id as string);
-    await tx`delete from jobs where payload->>'workspaceId' = ${id} or payload->>'messageId' in (select id::text from messages where workspace_id = ${id}) or payload->>'conversationId' in (select id::text from conversations where workspace_id = ${id})`;
+    await tx`delete from jobs where payload->>'workspaceId' = ${id} or payload->>'messageId' in (select id::text from messages where workspace_id = ${id}) or payload->>'conversationId' in (select id::text from conversations where workspace_id = ${id}) or payload->>'endpointId' in (select id::text from webhook_endpoints where workspace_id = ${id})`;
     await tx`delete from workspaces where id = ${id}`;
     await tx`delete from users u where u.id = any(${people}::uuid[]) and not u.is_agency_admin and not exists (select 1 from memberships m where m.user_id = u.id)`;
     return w;

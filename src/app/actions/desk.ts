@@ -136,8 +136,11 @@ export async function catchUp(id: string) {
 export async function switchNumber(id: string) {
   return act("agent", async (c) => {
     const { ws, user } = c, v = await own(c, id);
-    const [to] = await sql<PhoneLine[]>`select * from numbers where workspace_id = ${ws.id} and id <> ${v.number_id} and active and health = 'ok' order by (team_id = ${v.team_id}) desc, is_default desc, created_at limit 1`;
-    if (!to) throw new UserError("There is no other working number. Add one in Settings, WhatsApp.");
+    if ((await sql`select 1 from numbers where id = ${v.number_id} and active and health = 'ok'`).length) throw new UserError("This number works again, so you can answer here.");
+    // A colleague may already have this customer on another number, in a chat this person can't open. It must stay theirs.
+    const [to] = await sql<PhoneLine[]>`select * from numbers n where workspace_id = ${ws.id} and id <> ${v.number_id} and active and health = 'ok'
+      and not exists (select 1 from conversations v where v.number_id = n.id and v.contact_id = ${v.contact_id} and (${seesChat(c)}) is not true) order by (team_id = ${v.team_id}) desc, is_default desc, created_at limit 1`;
+    if (!to) throw new UserError("There is no other working number you can use for this customer. Ask an admin.");
     const next = await sql.begin((tx) => continueOn(tx, v, to, user.id));
     return { ok: `Continuing from ${to.label}`, data: next };
   });
