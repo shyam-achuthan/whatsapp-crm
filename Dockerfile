@@ -20,6 +20,7 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node migrations ./migrations
+COPY --chown=node:node LICENSE NOTICE ./
 USER node
 VOLUME /data
 EXPOSE 3000

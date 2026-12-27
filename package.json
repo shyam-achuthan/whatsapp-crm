@@ -2,6 +2,8 @@
   "name": "whatsapp-crm",
   "version": "1.2.0",
   "private": true,
+  "license": "Apache-2.0",
+  "author": "Shyam Achuthan (https://github.com/shyam-achuthan)",
   "type": "module",
   "engines": {
     "node": ">=22.12"

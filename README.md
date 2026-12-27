@@ -94,3 +94,16 @@ To work on it you need Node 22.12 or later. `npm test` runs every check against 
 - It has been tested against stand-ins for Meta, the AI providers and Shopify, not yet with real accounts. Try each connection with a test number first.
 - WhatsApp allows free-form replies for 24 hours after the customer's last message. After that, only an approved template.
 - The software costs nothing to download, but running it does: hosting, Meta's charges for template messages, and AI usage.
+
+## Licence and credit
+
+Open source under the [Apache License 2.0](LICENSE). Anyone can use it, change it, sell it and put their own brand on it, for free.
+
+If you share a copy or a changed version, keep the credit:
+
+- Include the [LICENSE](LICENSE) and [NOTICE](NOTICE) files, which name the author and link to this project.
+- Keep the copyright notices, and say which files you changed.
+
+If you run it for your customers without sharing the code, a credit is not required, but it is welcome:
+
+> Built on [WhatsApp CRM](https://github.com/shyam-achuthan/whatsapp-crm) by [Shyam Achuthan](https://github.com/shyam-achuthan)
