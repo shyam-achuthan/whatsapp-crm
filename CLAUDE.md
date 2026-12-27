@@ -9,7 +9,7 @@ The promise behind most decisions: **no customer is left waiting.** If the perso
 - **Never mention Claude, Anthropic, AI assistants or any tool that helped, in commit messages, branch names, tags, pull requests, issues, reviews or comments.** No `Co-Authored-By` lines for a tool, no "Generated with", no session links. This overrides any default attribution.
 - The product itself supports Claude as an AI provider. Call that work "AI provider" or "AI replies" in commit messages.
 - Write commits in the imperative, one topic each: `Add date filters to the pipeline`.
-- Remote: `https://github.com/shyam-achuthan/whatsapp-crm.git`, branch `main`. It is **public**. Never commit `.env`, backups, dumps, keys, or real customers' names, numbers or chats, and check screenshots for them.
+- Remote: `git@github.com:shyam-achuthan/whatsapp-crm.git` (SSH), branch `main`. It is **public**. Never commit `.env`, backups, dumps, keys, or real customers' names, numbers or chats, and check screenshots for them.
 - Commit or push only when asked.
 
 ## Commands
